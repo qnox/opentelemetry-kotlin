@@ -9,6 +9,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respondOk
 import io.ktor.client.request.get
+import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.OpenTelemetry
 import io.opentelemetry.kotlin.attributes.AttributesMutator
 import io.opentelemetry.kotlin.context.Context
@@ -25,7 +26,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
-import me.qnox.opentelemetry.kotlin.sdk.TelemetrySdk
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -39,7 +39,7 @@ import kotlin.test.assertTrue
  * its span in the implicit context of the thread, so it finds the right one only where no coroutines take turns.
  */
 class KtorClientTest {
-    private val otel = WatchedOpenTelemetry(TelemetrySdk { }.asOpenTelemetry())
+    private val otel = WatchedOpenTelemetry(testTracer())
     private val tracer = otel.tracerProvider.getTracer("test")
     private val client = HttpClient(MockEngine { respondOk() }) { install(openTelemetryKtorClientPlugin(otel)) }
 
@@ -92,8 +92,8 @@ class KtorClientTest {
 
 /** Remembers the spans that start. */
 private class WatchedOpenTelemetry(
-    private val otel: OpenTelemetry,
-) : OpenTelemetry by otel,
+    private val tracer: Tracer,
+) : OpenTelemetry by NoopOpenTelemetry,
     TracerProvider {
     val started = mutableListOf<Pair<String, Span>>()
     override val tracerProvider: TracerProvider get() = this
@@ -103,7 +103,7 @@ private class WatchedOpenTelemetry(
         version: String?,
         schemaUrl: String?,
         attributes: (AttributesMutator.() -> Unit)?,
-    ): Tracer = WatchedTracer(otel.tracerProvider.getTracer(name, version, schemaUrl, attributes))
+    ): Tracer = WatchedTracer(tracer)
 
     private inner class WatchedTracer(
         private val tracer: Tracer,

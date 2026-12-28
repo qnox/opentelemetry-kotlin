@@ -8,6 +8,6 @@ package me.qnox.opentelemetry.kotlin.official.benchmark
 import me.qnox.opentelemetry.kotlin.benchmark.printAllocations
 import me.qnox.opentelemetry.kotlin.benchmark.printTimings
 
-fun timings(args: Array<String>) = printTimings(args, createScenarios())
+public fun timings(args: Array<String>): Unit = printTimings(args, createScenarios())
 
-fun allocations(args: Array<String>) = printAllocations(args, createScenarios(), allowedObjects)
+public fun allocations(args: Array<String>): Unit = printAllocations(args, createScenarios(), allowedObjects, EXPORT_SHARE)

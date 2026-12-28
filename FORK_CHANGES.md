@@ -56,7 +56,7 @@ They set `io.opentelemetry.kotlin.forkModule=true` in their `gradle.properties`.
 | Module | Contents |
 |---|---|
 | `engine` | records and exports telemetry with few allocations; its API is for `implementation-engine`, not for programs |
-| `implementation-engine` | the official API on that engine |
+| `implementation-engine` | what `implementation` uses to record into that engine, and additions to the API |
 | `testing-engine` | reads back what a program recorded, including metrics |
 
 ## Metrics
@@ -94,10 +94,10 @@ What differs from upstream when the engine encodes:
 
 ## Speed and allocations
 
-`src/nativeBenchmark` of `engine` and `implementation-engine` builds two programs for Linux x64 with the code in
+`src/nativeBenchmark` of `engine` and `implementation` builds two programs for Linux x64 with the code in
 `fork/native-benchmark`. `./gradlew checkAllocations` counts the objects that each operation allocates and fails when
 there are more than `AllowedObjects.kt` lists. `timings` prints nanoseconds: `./gradlew
-:implementation-engine:linkTimingsReleaseExecutableLinuxX64`, then run `timings.kexe [filter] [threads]`.
+:implementation:linkTimingsReleaseExecutableLinuxX64`, then run `timings.kexe [filter] [threads]`.
 
 ## New files
 

@@ -13,14 +13,12 @@ import io.opentelemetry.kotlin.context.runWithContext
 import io.opentelemetry.kotlin.context.uninstallContextStorage
 import io.opentelemetry.kotlin.tracing.Span
 import io.opentelemetry.kotlin.tracing.SpanContext
-import io.opentelemetry.kotlin.tracing.Tracer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
-import me.qnox.opentelemetry.kotlin.sdk.TelemetrySdk
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -33,7 +31,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class ContextTest {
-    private val tracer: Tracer = TelemetrySdk { }.asOpenTelemetry().tracerProvider.getTracer("test")
+    private val tracer = testTracer()
     private val color = ContextKey.create<String>("color")
     private val size = ContextKey.create<Int>("size")
 

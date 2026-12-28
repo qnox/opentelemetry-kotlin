@@ -22,7 +22,7 @@ internal fun pool(i: Int): String = POOLS[i and 7]
 
 internal fun backend(i: Int): String = BACKENDS[(i shr 3) and 3]
 
-fun createScenarios(): List<Scenario> =
+internal fun createScenarios(): List<Scenario> =
     metricScenarios() + collectionScenarios() + logScenarios() + spanScenarios() + exportScenarios() + recordScenarios() + clockScenarios()
 
 internal fun resource(): ByteArray = encodeResource(AttributeBuffer().apply { set("service.name", "benchmark") })

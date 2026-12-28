@@ -26,7 +26,7 @@ import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
 
 /** One operation under test. [run] executes it `count * opsPerCount` times on the calling thread. */
-class Scenario(
+internal class Scenario(
     val name: String,
     val run: (count: Int) -> Unit,
     val opsPerCount: Double = 1.0,
@@ -37,7 +37,7 @@ class Scenario(
 internal inline fun loop(crossinline action: (Int) -> Unit): (Int) -> Unit = { count -> repeat(count) { action(it) } }
 
 /** Allocation cost of one operation. [mallocs] is null unless the malloc counter is preloaded. */
-class Allocations(
+internal class Allocations(
     val objects: Double,
     val bytes: Double,
     val mallocs: Double?,
@@ -50,7 +50,7 @@ private const val ALLOCATION_OPS = 50_000
  * collection runs during [Scenario.run]: the objects the next
  * collection sweeps, plus the ones it newly keeps, are the ones that the scenario allocated.
  */
-fun measureAllocations(scenario: Scenario): Allocations {
+internal fun measureAllocations(scenario: Scenario): Allocations {
     // buffers must reach their steady size first
     scenario.run(ALLOCATION_OPS)
     val empty = countAllocations { }
@@ -82,7 +82,7 @@ private fun countAllocations(action: () -> Unit): Allocations {
 }
 
 /** Wall time per operation and thread, with the garbage collector in its default configuration. */
-fun measureNanosPerOp(
+internal fun measureNanosPerOp(
     scenario: Scenario,
     threads: Int,
     millis: Long = 200,

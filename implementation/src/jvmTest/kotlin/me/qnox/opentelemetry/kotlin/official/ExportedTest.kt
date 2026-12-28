@@ -5,19 +5,31 @@
 
 package me.qnox.opentelemetry.kotlin.official
 
+import io.opentelemetry.kotlin.ExperimentalApi
 import io.opentelemetry.kotlin.NoopOpenTelemetry
+import io.opentelemetry.kotlin.OpenTelemetrySdk
 import io.opentelemetry.kotlin.attributes.AnyValue
 import io.opentelemetry.kotlin.context.Context
-import io.opentelemetry.kotlin.error.SdkErrorHandler
-import io.opentelemetry.kotlin.error.setProcessSdkErrorHandler
+import io.opentelemetry.kotlin.createOpenTelemetry
+import io.opentelemetry.kotlin.init.OpenTelemetryConfigDsl
+import io.opentelemetry.kotlin.logging.LoggerConfigImpl
 import io.opentelemetry.kotlin.logging.SeverityNumber
+import io.opentelemetry.kotlin.logging.export.FakeLogRecordExporter
+import io.opentelemetry.kotlin.logging.export.LogRecordExporter
+import io.opentelemetry.kotlin.logging.export.batchLogRecordProcessor
 import io.opentelemetry.kotlin.metrics.Meter
+import io.opentelemetry.kotlin.metrics.export.FakeMetricExporter
+import io.opentelemetry.kotlin.metrics.export.MetricExporter
 import io.opentelemetry.kotlin.propagation.TextMapGetter
+import io.opentelemetry.kotlin.propagation.TextMapPropagator
 import io.opentelemetry.kotlin.propagation.TextMapSetter
 import io.opentelemetry.kotlin.tracing.Span
 import io.opentelemetry.kotlin.tracing.SpanContext
 import io.opentelemetry.kotlin.tracing.SpanKind
 import io.opentelemetry.kotlin.tracing.StatusData
+import io.opentelemetry.kotlin.tracing.export.FakeSpanExporter
+import io.opentelemetry.kotlin.tracing.export.SpanExporter
+import io.opentelemetry.kotlin.tracing.export.batchSpanProcessor
 import io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceRequest
 import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceRequest
 import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest
@@ -27,11 +39,10 @@ import io.opentelemetry.proto.metrics.v1.Metric
 import io.opentelemetry.proto.metrics.v1.NumberDataPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import me.qnox.opentelemetry.kotlin.sdk.Batch
 import me.qnox.opentelemetry.kotlin.sdk.ExportResult
-import me.qnox.opentelemetry.kotlin.sdk.Sampler
+import me.qnox.opentelemetry.kotlin.sdk.Exporter
 import me.qnox.opentelemetry.kotlin.sdk.Signal
-import me.qnox.opentelemetry.kotlin.sdk.TelemetryConfig
-import me.qnox.opentelemetry.kotlin.sdk.TelemetrySdk
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -40,41 +51,46 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import io.opentelemetry.proto.common.v1.AnyValue as ExportedValue
 import io.opentelemetry.proto.trace.v1.Span as ExportedSpan
 
-/** Records through the official API and reads the export with the official message classes. */
-class ExportedTest {
+/** Records through `createOpenTelemetry` and reads the export with the official message classes. */
+@OptIn(ExperimentalApi::class)
+internal class ExportedTest {
     private val requests = mutableMapOf<Signal, ByteArray>()
     private val errors = mutableListOf<String>()
-    private val sdk = sdk { }
-    private val otel = sdk.asOpenTelemetry()
+    private val otel = sdk { }
     private val tracer = otel.tracerProvider.getTracer("library")
     private val logger = otel.loggerProvider.getLogger("library")
     private val meter = otel.meterProvider.getMeter("library")
 
-    init {
-        setProcessSdkErrorHandler(null)
-        setProcessSdkErrorHandler(SdkErrorHandler { errors += it.message })
-    }
-
     @AfterTest
-    fun resetErrors() {
-        setProcessSdkErrorHandler(null)
+    fun shutdown() {
+        runBlocking { otel.shutdown() }
     }
 
-    private fun sdk(configure: TelemetryConfig.() -> Unit): TelemetrySdk =
-        TelemetrySdk {
-            configure()
-            export {
-                requests[it.signal] = it.bytes.copyOf(it.length)
-                ExportResult.Sent
+    private fun sdk(configure: OpenTelemetryConfigDsl.() -> Unit): OpenTelemetrySdk =
+        createOpenTelemetry {
+            errorHandler { errors += it.message }
+            propagator { TextMapPropagator.composite(TextMapPropagator.w3cTraceContext, TextMapPropagator.w3cBaggage) }
+            tracerProvider { export { batchSpanProcessor(EncodedSpans(::keep), scheduleDelay = 1.hours) } }
+            loggerProvider {
+                loggerConfigurator { LoggerConfigImpl(minimumSeverity = SeverityNumber.INFO) }
+                export { batchLogRecordProcessor(EncodedLogs(::keep), scheduleDelay = 1.hours) }
             }
+            meterProvider { export(1.hours) { EncodedMetrics(::keep) } }
+            configure()
         }
+
+    private fun keep(batch: Batch): ExportResult {
+        requests[batch.signal] = batch.bytes.copyOf(batch.length)
+        return ExportResult.Sent
+    }
 
     private fun exported(signal: Signal): ByteArray {
         requests.clear()
-        runBlocking { sdk.flush() }
+        runBlocking { otel.forceFlush() }
         return requests[signal] ?: ByteArray(0)
     }
 
@@ -235,7 +251,7 @@ class ExportedTest {
 
     @Test
     fun `an unsampled span has a context and records nothing`() {
-        val tracer = sdk { sampler = Sampler.AlwaysOff }.asOpenTelemetry().tracerProvider.getTracer("library")
+        val tracer = sdk { tracerProvider { sampler { alwaysOff() } } }.tracerProvider.getTracer("library")
         val span = tracer.startSpan("a") { setStringAttribute("a", "b") }
         assertTrue(span.spanContext.isValid)
         assertFalse(span.isRecording() || span.spanContext.isSampled)
@@ -274,7 +290,7 @@ class ExportedTest {
             setStringAttribute("kept", "yes")
             error("broken")
         }
-        assertEquals(listOf("The block for a new span threw", "The block for attributes threw"), errors)
+        assertEquals(listOf("The block for a new span threw", "Logger.emit attributes failed"), errors)
         assertEquals(mapOf<String, Any?>("kept" to "yes"), spans().getValue("a").attributesList.toMap())
     }
 
@@ -325,7 +341,7 @@ class ExportedTest {
             full.attributesList.toMap() - "exception.stacktrace",
         )
         assertEquals(listOf(structureContent), structured.body.content())
-        assertEquals("42", number.body.content())
+        assertEquals(42L, number.body.content())
         assertFalse(empty.hasBody())
         assertEquals(0L to 0, empty.timeUnixNano to empty.severityNumberValue)
         assertTrue(empty.observedTimeUnixNano > 0 && empty.spanId.isEmpty)
@@ -334,12 +350,16 @@ class ExportedTest {
         assertEquals(emptyList(), errors)
     }
 
+    private fun Metric.points(): List<NumberDataPoint> = when {
+        hasSum() -> sum.dataPointsList
+        else -> gauge.dataPointsList
+    }
+
     private fun Metric.longs(): Map<Map<String, Any?>, Long> =
-        (if (hasSum()) sum.dataPointsList else gauge.dataPointsList).associate { it.attributesList.toMap() to it.asInt }
+        points().associate { it.attributesList.toMap() to it.asInt }
 
     private fun Metric.doubles(): Map<Map<String, Any?>, Double> =
-        (if (hasSum()) sum.dataPointsList else gauge.dataPointsList)
-            .associate { point: NumberDataPoint -> point.attributesList.toMap() to point.asDouble }
+        points().associate { it.attributesList.toMap() to it.asDouble }
 
     @Test
     fun `counters add up by attributes`() {
@@ -365,9 +385,12 @@ class ExportedTest {
             mapOf(emptyMap<String, Any?>() to 0.5, mapOf<String, Any?>("bound" to true) to 1.5),
             metrics.getValue("seconds").doubles(),
         )
-        assertEquals(listOf<String?>("requests", "{request}", "Handled requests"), requests.run {
-            listOf(name, unit, description)
-        })
+        assertEquals(
+            listOf<String?>("requests", "{request}", "Handled requests"),
+            requests.run {
+                listOf(name, unit, description)
+            }
+        )
         assertTrue(requests.enabled())
     }
 
@@ -411,34 +434,34 @@ class ExportedTest {
 
     @Test
     fun `every observable instrument takes its callback after the parentheses`() {
-        meter.createObservableLongCounter("long counter", unit = "By", description = "Sent") { it.record(1) }
-        meter.createObservableLongUpDownCounter("long up-down") { it.record(2) }
-        meter.createObservableLongGauge("long gauge") { it.record(3) }
-        meter.createObservableDoubleCounter("double counter") { it.record(1.5) }
-        meter.createObservableDoubleUpDownCounter("double up-down") { it.record(2.5) }
-        meter.createObservableDoubleGauge("double gauge") { it.record(3.5) }
+        meter.createObservableLongCounter("long_counter", unit = "By", description = "Sent") { it.record(1) }
+        meter.createObservableLongUpDownCounter("long_up-down") { it.record(2) }
+        meter.createObservableLongGauge("long_gauge") { it.record(3) }
+        meter.createObservableDoubleCounter("double_counter") { it.record(1.5) }
+        meter.createObservableDoubleUpDownCounter("double_up-down") { it.record(2.5) }
+        meter.createObservableDoubleGauge("double_gauge") { it.record(3.5) }
         val metrics = metrics()
-        val sent = metrics.getValue("long counter")
+        val sent = metrics.getValue("long_counter")
         assertEquals("By" to "Sent", sent.unit to sent.description)
         assertEquals(true to 1L, sent.sum.isMonotonic to sent.sum.getDataPoints(0).asInt)
-        val waiting = metrics.getValue("long up-down").sum
+        val waiting = metrics.getValue("long_up-down").sum
         assertEquals(false to 2L, waiting.isMonotonic to waiting.getDataPoints(0).asInt)
         assertEquals(
             3,
             metrics
-                .getValue("long gauge")
+                .getValue("long_gauge")
                 .gauge
                 .getDataPoints(0)
                 .asInt,
         )
-        val seconds = metrics.getValue("double counter").sum
+        val seconds = metrics.getValue("double_counter").sum
         assertEquals(true to 1.5, seconds.isMonotonic to seconds.getDataPoints(0).asDouble)
-        val load = metrics.getValue("double up-down").sum
+        val load = metrics.getValue("double_up-down").sum
         assertEquals(false to 2.5, load.isMonotonic to load.getDataPoints(0).asDouble)
         assertEquals(
             3.5,
             metrics
-                .getValue("double gauge")
+                .getValue("double_gauge")
                 .gauge
                 .getDataPoints(0)
                 .asDouble,
@@ -457,7 +480,7 @@ class ExportedTest {
             mapOf(mapOf<String, Any?>("name" to "a") to 3L, mapOf<String, Any?>("name" to "b") to 4L),
             metrics().getValue("queue").longs(),
         )
-        assertEquals("The block for an observable instrument threw", errors.first())
+        assertEquals("Observable callback failed", errors.first())
         more.close()
         assertEquals(1, metrics().getValue("queue").longs().size)
         queue.measurement.record(1)
@@ -581,7 +604,7 @@ class ExportedTest {
     @Test
     fun `nothing is recorded after the shutdown`() {
         assertTrue(tracer.enabled())
-        runBlocking { sdk.shutdown() }
+        runBlocking { otel.shutdown() }
         assertFalse(tracer.enabled() || logger.enabled() || meter.createLongGauge("a").enabled())
         assertFalse(tracer.startSpan("a").isRecording())
         assertEquals(
@@ -591,6 +614,25 @@ class ExportedTest {
         )
     }
 }
+
+/** The engine finds out by [Exporter] that these take its bytes. */
+private class EncodedSpans(
+    keep: (Batch) -> ExportResult,
+    private val fake: FakeSpanExporter = FakeSpanExporter(),
+) : SpanExporter by fake,
+    Exporter by Exporter({ keep(it) })
+
+private class EncodedLogs(
+    keep: (Batch) -> ExportResult,
+    private val fake: FakeLogRecordExporter = FakeLogRecordExporter(),
+) : LogRecordExporter by fake,
+    Exporter by Exporter({ keep(it) })
+
+private class EncodedMetrics(
+    keep: (Batch) -> ExportResult,
+    private val fake: FakeMetricExporter = FakeMetricExporter(),
+) : MetricExporter by fake,
+    Exporter by Exporter({ keep(it) })
 
 private object HeaderGetter : TextMapGetter<Map<String, String>> {
     override fun keys(carrier: Map<String, String>): Collection<String> = carrier.keys

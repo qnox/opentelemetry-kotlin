@@ -3,8 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import io.opentelemetry.kotlin.configureNativeBenchmark
-
 plugins {
     kotlin("multiplatform")
     id("com.android.kotlin.multiplatform.library")
@@ -41,14 +39,6 @@ kotlin {
             }
         }
         nativeTest { dependsOn(nonJsTest) }
-        jvmTest {
-            dependsOn(nonJsTest)
-            dependencies {
-                // the official message classes, to check the bytes that our encoder writes
-                implementation(libs.opentelemetry.proto)
-            }
-        }
+        jvmTest { dependsOn(nonJsTest) }
     }
 }
-
-configureNativeBenchmark("me.qnox.opentelemetry.kotlin.official.benchmark")

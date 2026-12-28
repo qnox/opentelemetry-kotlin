@@ -9,7 +9,7 @@ import kotlin.math.roundToLong
 import kotlin.system.exitProcess
 
 /** `timings.kexe [filter] [threads]`, for example `"span:" 1,4`. */
-fun printTimings(
+internal fun printTimings(
     args: Array<String>,
     scenarios: List<Scenario>,
 ) {
@@ -25,17 +25,16 @@ fun printTimings(
     }
 }
 
-/** What an export costs is spread over the records of its batch, and may add this much to an operation. */
-private const val EXPORT_SHARE = 0.05
-
 /**
  * `allocations.kexe [filter]`. Preload the malloc counter to count native allocations too. Exits with 1 when an
- * operation allocates more objects than [allowed], which is none for a name that is not in it.
+ * operation allocates more objects than [allowed], which is none for a name that is not in it. What an export costs is
+ * spread over the records of its batch, and may add [exportShare] to an operation.
  */
-fun printAllocations(
+internal fun printAllocations(
     args: Array<String>,
     scenarios: List<Scenario>,
     allowed: Map<String, Int>,
+    exportShare: Double = 0.05,
 ) {
     val unknown = allowed.keys - scenarios.map { it.name }.toSet()
     check(unknown.isEmpty()) { "no such scenarios: $unknown" }
@@ -47,7 +46,7 @@ fun printAllocations(
             val limit = (allowed[scenario.name] ?: 0).toDouble()
             val numbers = listOf(result.objects, limit, result.bytes).map(::format)
             println((listOf(scenario.name) + numbers + (result.mallocs?.let(::format) ?: "-")).joinToString(" | "))
-            result.objects > limit + EXPORT_SHARE
+            result.objects > limit + exportShare
         }
     exceeded.forEach { println("More objects than allowed: ${it.name}") }
     if (exceeded.isNotEmpty() || selected.isEmpty()) exitProcess(1)

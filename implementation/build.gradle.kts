@@ -1,4 +1,6 @@
 // Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
+import io.opentelemetry.kotlin.configureNativeBenchmark
+
 plugins {
     kotlin("multiplatform")
     id("com.android.kotlin.multiplatform.library")
@@ -55,7 +57,11 @@ kotlin {
                 implementation(project.dependencies.platform(libs.opentelemetry.bom))
                 implementation(libs.opentelemetry.api)
                 implementation(libs.opentelemetry.sdk)
+                // the official message classes, to check the bytes that the engine writes
+                implementation(libs.opentelemetry.proto)
             }
         }
     }
 }
+
+configureNativeBenchmark("me.qnox.opentelemetry.kotlin.official.benchmark")

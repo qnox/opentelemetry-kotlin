@@ -5,9 +5,12 @@
 
 package me.qnox.opentelemetry.kotlin.official.benchmark
 
+/** A flush of all providers for every 2048 operations, see `flush: nothing recorded`. */
+internal const val EXPORT_SHARE = 0.35
+
 /** Objects per operation. Operations that are not listed allocate none. */
 internal val allowedObjects: Map<String, Int> =
-    attributeBlocks() + spans() + contexts() + coroutines()
+    attributeBlocks() + spans() + contexts() + coroutines() + ("flush: nothing recorded" to 600)
 
 /**
  * The block of an official interface function is an object, because kotlinc-native cannot see that nothing keeps it
@@ -20,9 +23,8 @@ private fun attributeBlocks() = mapOf(
     "metric: added counter, 1 attribute" to 1,
     "metric: added histogram, 1 attribute" to 1,
     "metric: 10 blocks" to 10,
-    "log: string body, 2 attributes" to 1,
-    // the boxed number and its text
-    "log: long body" to 2,
+    // the boxed number
+    "log: long body" to 1,
 )
 
 /** The span itself. */

@@ -3,11 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+@file:OptIn(ExperimentalApi::class)
+
 package me.qnox.opentelemetry.kotlin.official.benchmark
 
+import io.opentelemetry.kotlin.ExperimentalApi
+import io.opentelemetry.kotlin.OpenTelemetrySdk
+import io.opentelemetry.kotlin.export.OperationResultCode
+import kotlinx.coroutines.runBlocking
 import me.qnox.opentelemetry.kotlin.benchmark.Scenario
 import me.qnox.opentelemetry.kotlin.benchmark.loop
-import me.qnox.opentelemetry.kotlin.sdk.TelemetrySdk
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -16,21 +21,22 @@ import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.coroutines.resume
 
-/** Hands over what [action] recorded in batches of 512, so that the buffers do not fill. */
-internal inline fun TelemetrySdk.exported(
+/** Hands over what [action] recorded in batches of 2048, so that the buffers do not fill. */
+internal inline fun OpenTelemetrySdk.exported(
     name: String,
     crossinline action: (Int) -> Unit,
 ): Scenario {
-    val flush = suspend { flush() }
     return Scenario(
         name,
         loop { i ->
             action(i)
-            if (i and 511 == 511) runSuspending(flush)
+            if (i and 2047 == 2047) flush(this)
         },
         threadSafe = false,
     )
 }
+
+internal fun flush(otel: OpenTelemetrySdk) = runBlocking { check(otel.forceFlush() == OperationResultCode.Success) }
 
 private var suspended: Continuation<Unit>? = null
 

@@ -3,25 +3,28 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+@file:OptIn(ExperimentalApi::class)
+
 package me.qnox.opentelemetry.kotlin.official.benchmark
 
-import io.opentelemetry.kotlin.OpenTelemetry
+import io.opentelemetry.kotlin.ExperimentalApi
+import io.opentelemetry.kotlin.OpenTelemetrySdk
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.context.ContextKey
-import io.opentelemetry.kotlin.context.installContextStorage
+import io.opentelemetry.kotlin.createOpenTelemetry
 import io.opentelemetry.kotlin.logging.SeverityNumber
+import io.opentelemetry.kotlin.logging.export.batchLogRecordProcessor
 import io.opentelemetry.kotlin.tracing.Span
 import io.opentelemetry.kotlin.tracing.Tracer
+import io.opentelemetry.kotlin.tracing.export.batchSpanProcessor
 import me.qnox.opentelemetry.kotlin.benchmark.Scenario
 import me.qnox.opentelemetry.kotlin.benchmark.loop
 import me.qnox.opentelemetry.kotlin.official.ThreadContextStorage
-import me.qnox.opentelemetry.kotlin.official.asOpenTelemetry
 import me.qnox.opentelemetry.kotlin.official.currentSpan
+import me.qnox.opentelemetry.kotlin.official.export
 import me.qnox.opentelemetry.kotlin.official.withLeafSpan
 import me.qnox.opentelemetry.kotlin.official.withSpan
-import me.qnox.opentelemetry.kotlin.sdk.ExportResult
-import me.qnox.opentelemetry.kotlin.sdk.Sampler
-import me.qnox.opentelemetry.kotlin.sdk.TelemetrySdk
+import kotlin.time.Duration.Companion.hours
 
 private val POOLS = Array(8) { "pool-$it" }
 private val BACKENDS = Array(4) { "backend-$it" }
@@ -31,53 +34,60 @@ internal fun pool(i: Int): String = POOLS[i and 7]
 internal fun backend(i: Int): String = BACKENDS[(i shr 3) and 3]
 
 /** Every call goes through the interfaces of the official API. */
-fun createScenarios(): List<Scenario> {
-    installContextStorage(ThreadContextStorage)
-    val sdk = TelemetrySdk { export { ExportResult.Sent } }
-    val otel = sdk.asOpenTelemetry()
-    val dropping = TelemetrySdk { sampler = Sampler.AlwaysOff }.asOpenTelemetry().tracerProvider.getTracer("benchmark")
-    val meter = otel.meterProvider.getMeter("benchmark")
+internal fun createScenarios(): List<Scenario> {
+    val otel = createOpenTelemetry {
+        context { storage { ThreadContextStorage } }
+        tracerProvider { export { batchSpanProcessor(DroppedSpans, scheduleDelay = 1.hours) } }
+        loggerProvider { export { batchLogRecordProcessor(DroppedLogs, scheduleDelay = 1.hours) } }
+    }
+    // of its own, so that a flush of the spans does not export these metrics too
+    val metered = createOpenTelemetry { meterProvider { export(1.hours) { DroppedMetrics } } }
+    val dropping = createOpenTelemetry {
+        tracerProvider {
+            sampler { alwaysOff() }
+            export { batchSpanProcessor(DroppedSpans, scheduleDelay = 1.hours) }
+        }
+    }.tracerProvider.getTracer("benchmark")
+    val meter = metered.meterProvider.getMeter("benchmark")
     val tracer = otel.tracerProvider.getTracer("benchmark")
-    return counterScenarios(meter) + otherMetricScenarios(meter) + manyBlocks(meter) + logScenarios(sdk, otel) +
-        spanScenarios(sdk, tracer) + Scenario("span: not sampled", loop { dropping.startSpan("GET /items").end() }) +
-        contextScenarios(sdk, tracer) + coroutineScenarios(sdk, tracer)
+    return counterScenarios(meter) + otherMetricScenarios(meter) + manyBlocks(meter) + logScenarios(otel) +
+        spanScenarios(otel, tracer) + Scenario("span: not sampled", loop { dropping.startSpan("GET /items").end() }) +
+        contextScenarios(otel, tracer) + coroutineScenarios(otel, tracer) +
+        Scenario("flush: nothing recorded", loop { flush(otel) }, threadSafe = false)
 }
 
-private fun logScenarios(
-    sdk: TelemetrySdk,
-    otel: OpenTelemetry,
-): List<Scenario> {
+private fun logScenarios(otel: OpenTelemetrySdk): List<Scenario> {
     val logger = otel.loggerProvider.getLogger("benchmark")
     return listOf(
-        sdk.exported("log: string body") { logger.emit("request handled", severityNumber = SeverityNumber.INFO) },
-        sdk.exported("log: string body, 2 attributes") { i ->
+        otel.exported("log: string body") { logger.emit("request handled", severityNumber = SeverityNumber.INFO) },
+        otel.exported("log: string body, 2 attributes") { i ->
             logger.emit("request handled", severityNumber = SeverityNumber.INFO) {
                 setStringAttribute("pool", pool(i))
                 setLongAttribute("status", i.toLong())
             }
         },
-        sdk.exported("log: long body") { i -> logger.emit(i + 1_000L, severityNumber = SeverityNumber.INFO) },
+        otel.exported("log: long body") { i -> logger.emit(i + 1_000L, severityNumber = SeverityNumber.INFO) },
     )
 }
 
 private fun spanScenarios(
-    sdk: TelemetrySdk,
+    otel: OpenTelemetrySdk,
     tracer: Tracer,
 ): List<Scenario> {
     val parent = Span.storeInContext(Context.current(), tracer.startSpan("open"))
     return listOf(
-        sdk.exported("span: start + end") { tracer.startSpan("GET /items").end() },
-        sdk.exported("span: start + end, child") { tracer.startSpan("GET /items", parent).end() },
-        sdk.exported("span: start + 1 attribute + end") { i ->
+        otel.exported("span: start + end") { tracer.startSpan("GET /items").end() },
+        otel.exported("span: start + end, child") { tracer.startSpan("GET /items", parent).end() },
+        otel.exported("span: start + 1 attribute + end") { i ->
             val span = tracer.startSpan("GET /items")
             span.setStringAttribute("pool", pool(i))
             span.end()
         },
-        sdk.exported("span: start with 1 attribute in its block + end") { i ->
+        otel.exported("span: start with 1 attribute in its block + end") { i ->
             tracer.startSpan("GET /items") { setStringAttribute("pool", pool(i)) }.end()
         },
-        sdk.exported("span: start + 5 attributes + end") { i -> tracer.startSpan("GET /items").setFive(i) },
-        sdk.exported("span: start + event with 1 attribute + end") { i ->
+        otel.exported("span: start + 5 attributes + end") { i -> tracer.startSpan("GET /items").setFive(i) },
+        otel.exported("span: start + event with 1 attribute + end") { i ->
             val span = tracer.startSpan("GET /items")
             span.addEvent("retry") { setStringAttribute("pool", pool(i)) }
             span.end()
@@ -95,7 +105,7 @@ private fun Span.setFive(i: Int) {
 }
 
 private fun contextScenarios(
-    sdk: TelemetrySdk,
+    otel: OpenTelemetrySdk,
     tracer: Tracer,
 ): List<Scenario> {
     val key = ContextKey.create<String>("benchmark")
@@ -110,7 +120,7 @@ private fun contextScenarios(
         Scenario("context: set, from the official root", loop { seen[0] = Context.root().set(key, "value") }),
         Scenario("context: attach + detach, from the current context", loop { ours.attach().detach() }),
         Scenario("context: attach + detach, from the official root", loop { official.attach().detach() }),
-        sdk.exported("context: parent made current + child") {
+        otel.exported("context: parent made current + child") {
             val parent = tracer.startSpan("GET /items")
             val scope = Span.storeInContext(Context.current(), parent).attach()
             tracer.startSpan("query").end()
@@ -121,25 +131,25 @@ private fun contextScenarios(
 }
 
 private fun coroutineScenarios(
-    sdk: TelemetrySdk,
+    otel: OpenTelemetrySdk,
     tracer: Tracer,
 ): List<Scenario> =
     listOf(
-        sdk.exported("coroutine: suspends once, no span") { runSuspending { suspendOnce() } },
-        sdk.exported("coroutine: suspends once, has a frame and a captured value, no span") {
+        otel.exported("coroutine: suspends once, no span") { runSuspending { suspendOnce() } },
+        otel.exported("coroutine: suspends once, has a frame and a captured value, no span") {
             runSuspending {
                 suspendOnce()
-                check(tracer !== sdk)
+                check(tracer !== otel)
             }
         },
-        sdk.exported("coroutine: read the current span") { runSuspending { check(!currentSpan().isRecording()) } },
-        sdk.exported("coroutine: withLeafSpan, suspends once") { runSuspending { tracer.withLeafSpan("query") { suspendOnce() } } },
-        sdk.exported("coroutine: withSpan, does not suspend") { runSuspending { tracer.withSpan("GET /items") { } } },
-        sdk.exported("coroutine: withSpan, suspends once") { runSuspending { tracer.withSpan("GET /items") { suspendOnce() } } },
-        sdk.exported("coroutine: withSpan in a context with 2 elements, suspends once") {
+        otel.exported("coroutine: read the current span") { runSuspending { check(!currentSpan().isRecording()) } },
+        otel.exported("coroutine: withLeafSpan, suspends once") { runSuspending { tracer.withLeafSpan("query") { suspendOnce() } } },
+        otel.exported("coroutine: withSpan, does not suspend") { runSuspending { tracer.withSpan("GET /items") { } } },
+        otel.exported("coroutine: withSpan, suspends once") { runSuspending { tracer.withSpan("GET /items") { suspendOnce() } } },
+        otel.exported("coroutine: withSpan in a context with 2 elements, suspends once") {
             runInContext { tracer.withSpan("GET /items") { suspendOnce() } }
         },
-        sdk.exported("coroutine: withSpan around withLeafSpan, suspends once") {
+        otel.exported("coroutine: withSpan around withLeafSpan, suspends once") {
             runSuspending { tracer.withSpan("GET /items") { tracer.withLeafSpan("query") { suspendOnce() } } }
         },
     )
