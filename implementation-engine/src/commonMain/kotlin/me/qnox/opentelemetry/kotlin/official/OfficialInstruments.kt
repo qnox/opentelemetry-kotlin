@@ -7,6 +7,7 @@ package me.qnox.opentelemetry.kotlin.official
 
 import io.opentelemetry.kotlin.attributes.AttributesMutator
 import io.opentelemetry.kotlin.context.Context
+import io.opentelemetry.kotlin.error.SdkErrorHandler
 import io.opentelemetry.kotlin.metrics.DoubleGauge
 import io.opentelemetry.kotlin.metrics.DoubleHistogram
 import io.opentelemetry.kotlin.metrics.DoubleUpDownCounter
@@ -21,6 +22,7 @@ import me.qnox.opentelemetry.kotlin.spi.MetricEngine
 /** What all instruments share. The engine knows the kind, so the classes below only give the call its official name. */
 internal abstract class OfficialInstrument(
     protected val engine: MetricEngine,
+    private val errors: SdkErrorHandler,
     kind: InstrumentKind,
     isDouble: Boolean,
     final override val name: String,
@@ -49,7 +51,7 @@ internal abstract class OfficialInstrument(
         if (attributes == null) return record(null)
         val scope = engine.begin(number) ?: return
         try {
-            scope.fill(attributes)
+            scope.fill(attributes, errors)
             record(scope)
         } finally {
             engine.end(scope)
@@ -59,7 +61,7 @@ internal abstract class OfficialInstrument(
     protected fun series(attributes: AttributesMutator.() -> Unit): Long {
         val scope = engine.beginBind(number)
         try {
-            scope.fill(attributes)
+            scope.fill(attributes, errors)
             return engine.bind(number, scope)
         } finally {
             engine.end(scope)
@@ -69,10 +71,11 @@ internal abstract class OfficialInstrument(
 
 internal class OfficialLongCounter(
     engine: MetricEngine,
+    errors: SdkErrorHandler,
     name: String,
     unit: String?,
     description: String?,
-) : OfficialInstrument(engine, InstrumentKind.Counter, false, name, unit, description),
+) : OfficialInstrument(engine, errors, InstrumentKind.Counter, false, name, unit, description),
     LongCounter {
     override fun add(
         value: Long,
@@ -85,10 +88,11 @@ internal class OfficialLongCounter(
 
 internal class OfficialLongUpDownCounter(
     engine: MetricEngine,
+    errors: SdkErrorHandler,
     name: String,
     unit: String?,
     description: String?,
-) : OfficialInstrument(engine, InstrumentKind.UpDownCounter, false, name, unit, description),
+) : OfficialInstrument(engine, errors, InstrumentKind.UpDownCounter, false, name, unit, description),
     LongUpDownCounter {
     override fun add(
         value: Long,
@@ -99,10 +103,11 @@ internal class OfficialLongUpDownCounter(
 
 internal class OfficialLongGauge(
     engine: MetricEngine,
+    errors: SdkErrorHandler,
     name: String,
     unit: String?,
     description: String?,
-) : OfficialInstrument(engine, InstrumentKind.Gauge, false, name, unit, description),
+) : OfficialInstrument(engine, errors, InstrumentKind.Gauge, false, name, unit, description),
     LongGauge {
     override fun record(
         value: Long,
@@ -113,11 +118,12 @@ internal class OfficialLongGauge(
 
 internal class OfficialLongHistogram(
     engine: MetricEngine,
+    errors: SdkErrorHandler,
     name: String,
     unit: String?,
     description: String?,
     boundaries: DoubleArray?,
-) : OfficialInstrument(engine, InstrumentKind.Histogram, false, name, unit, description, boundaries),
+) : OfficialInstrument(engine, errors, InstrumentKind.Histogram, false, name, unit, description, boundaries),
     LongHistogram {
     override fun record(
         value: Long,
@@ -130,10 +136,11 @@ internal class OfficialLongHistogram(
 
 internal class OfficialDoubleCounter(
     engine: MetricEngine,
+    errors: SdkErrorHandler,
     name: String,
     unit: String?,
     description: String?,
-) : OfficialInstrument(engine, InstrumentKind.Counter, true, name, unit, description),
+) : OfficialInstrument(engine, errors, InstrumentKind.Counter, true, name, unit, description),
     DoubleCounter {
     override fun add(
         value: Double,
@@ -146,10 +153,11 @@ internal class OfficialDoubleCounter(
 
 internal class OfficialDoubleUpDownCounter(
     engine: MetricEngine,
+    errors: SdkErrorHandler,
     name: String,
     unit: String?,
     description: String?,
-) : OfficialInstrument(engine, InstrumentKind.UpDownCounter, true, name, unit, description),
+) : OfficialInstrument(engine, errors, InstrumentKind.UpDownCounter, true, name, unit, description),
     DoubleUpDownCounter {
     override fun add(
         value: Double,
@@ -160,10 +168,11 @@ internal class OfficialDoubleUpDownCounter(
 
 internal class OfficialDoubleGauge(
     engine: MetricEngine,
+    errors: SdkErrorHandler,
     name: String,
     unit: String?,
     description: String?,
-) : OfficialInstrument(engine, InstrumentKind.Gauge, true, name, unit, description),
+) : OfficialInstrument(engine, errors, InstrumentKind.Gauge, true, name, unit, description),
     DoubleGauge {
     override fun record(
         value: Double,
@@ -174,11 +183,12 @@ internal class OfficialDoubleGauge(
 
 internal class OfficialDoubleHistogram(
     engine: MetricEngine,
+    errors: SdkErrorHandler,
     name: String,
     unit: String?,
     description: String?,
     boundaries: DoubleArray?,
-) : OfficialInstrument(engine, InstrumentKind.Histogram, true, name, unit, description, boundaries),
+) : OfficialInstrument(engine, errors, InstrumentKind.Histogram, true, name, unit, description, boundaries),
     DoubleHistogram {
     override fun record(
         value: Double,

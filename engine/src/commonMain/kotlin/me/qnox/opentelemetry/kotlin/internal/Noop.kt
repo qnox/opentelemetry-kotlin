@@ -168,9 +168,9 @@ internal object NoopSpanEngine : SpanEngine() {
         error: Throwable,
     ) = Unit
 
-    override fun beginEvent(): AttributeSink = NoopScope
+    override fun beginEvent(span: SpanRecord): AttributeSink = NoopScope
 
-    override fun beginLink(): AttributeSink = NoopScope
+    override fun beginLink(span: SpanRecord): AttributeSink = NoopScope
 
     override fun end(scope: AttributeScope) = Unit
 

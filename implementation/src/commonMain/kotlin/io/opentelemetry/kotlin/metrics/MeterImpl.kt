@@ -8,8 +8,8 @@ import io.opentelemetry.kotlin.error.SdkErrorHandler
 import io.opentelemetry.kotlin.error.SdkErrorSeverity
 import io.opentelemetry.kotlin.error.reportError
 import io.opentelemetry.kotlin.resource.Resource
+import me.qnox.opentelemetry.kotlin.official.EngineInstruments
 import me.qnox.opentelemetry.kotlin.official.EngineMeter
-import me.qnox.opentelemetry.kotlin.official.asMeter
 import me.qnox.opentelemetry.kotlin.spi.InstrumentKind
 import me.qnox.opentelemetry.kotlin.spi.MetricEngine
 import me.qnox.opentelemetry.kotlin.spi.NoopTelemetryEngines
@@ -22,7 +22,8 @@ internal class MeterImpl(
     private val engine: MetricEngine,
     internal val callbackRegistry: CallbackRegistry = CallbackRegistry(sdkErrorHandler),
 ) : Meter, EngineMeter {
-    private val instruments: Meter = engine.asMeter()
+    private val instruments = EngineInstruments(engine, sdkErrorHandler)
+    override val errors: SdkErrorHandler get() = sdkErrorHandler
     private val observables = EngineObservables(engine, callbackRegistry)
 
     override fun engineFor(instrument: String): MetricEngine = when {
@@ -35,8 +36,11 @@ internal class MeterImpl(
         unit: String?,
         description: String?,
     ): LongGauge {
-        val meter = obtainNoopMeterIfInvalid(name) ?: instruments
-        return meter.createLongGauge(name, unit, description)
+        val noopMeter = obtainNoopMeterIfInvalid(name)
+        if (noopMeter != null) {
+            return noopMeter.createLongGauge(name, unit, description)
+        }
+        return instruments.createLongGauge(name, unit, description)
     }
 
     override fun createDoubleGauge(
@@ -44,8 +48,11 @@ internal class MeterImpl(
         unit: String?,
         description: String?,
     ): DoubleGauge {
-        val meter = obtainNoopMeterIfInvalid(name) ?: instruments
-        return meter.createDoubleGauge(name, unit, description)
+        val noopMeter = obtainNoopMeterIfInvalid(name)
+        if (noopMeter != null) {
+            return noopMeter.createDoubleGauge(name, unit, description)
+        }
+        return instruments.createDoubleGauge(name, unit, description)
     }
 
     override fun createDoubleUpDownCounter(
@@ -53,8 +60,11 @@ internal class MeterImpl(
         unit: String?,
         description: String?,
     ): DoubleUpDownCounter {
-        val meter = obtainNoopMeterIfInvalid(name) ?: instruments
-        return meter.createDoubleUpDownCounter(name, unit, description)
+        val noopMeter = obtainNoopMeterIfInvalid(name)
+        if (noopMeter != null) {
+            return noopMeter.createDoubleUpDownCounter(name, unit, description)
+        }
+        return instruments.createDoubleUpDownCounter(name, unit, description)
     }
 
     override fun createLongUpDownCounter(
@@ -62,8 +72,11 @@ internal class MeterImpl(
         unit: String?,
         description: String?,
     ): LongUpDownCounter {
-        val meter = obtainNoopMeterIfInvalid(name) ?: instruments
-        return meter.createLongUpDownCounter(name, unit, description)
+        val noopMeter = obtainNoopMeterIfInvalid(name)
+        if (noopMeter != null) {
+            return noopMeter.createLongUpDownCounter(name, unit, description)
+        }
+        return instruments.createLongUpDownCounter(name, unit, description)
     }
 
     override fun createObservableDoubleCounter(

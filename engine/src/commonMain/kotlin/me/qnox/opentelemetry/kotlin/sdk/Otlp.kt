@@ -99,7 +99,9 @@ internal object SpanFields {
     const val TRACE_STATE = 3
     const val ATTRIBUTES = 9
     const val DROPPED_ATTRIBUTES = 10
+    const val EVENTS = 11
     const val DROPPED_EVENTS = 12
+    const val LINKS = 13
     const val DROPPED_LINKS = 14
     const val FLAGS = 16
     const val TYPE = 17
@@ -135,7 +137,7 @@ internal object SpanFields {
         name: String,
         attributes: AttributeBuffer?,
     ) {
-        writer.message(11) {
+        writer.message(EVENTS) {
             writer.fixed64(1, time)
             writer.string(2, name)
             if (attributes != null) {
@@ -150,7 +152,7 @@ internal object SpanFields {
         target: SpanRecord,
         attributes: AttributeBuffer?,
     ) {
-        writer.message(13) {
+        writer.message(LINKS) {
             writer.id(1, target.traceHigh, target.traceLow)
             writer.id(2, target.id)
             target.traceStateHeader?.let { writer.string(3, it) }

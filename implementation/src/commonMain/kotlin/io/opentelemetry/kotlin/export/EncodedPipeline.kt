@@ -17,6 +17,7 @@ import me.qnox.opentelemetry.kotlin.sdk.ExportResult
 import me.qnox.opentelemetry.kotlin.sdk.Limits
 import me.qnox.opentelemetry.kotlin.sdk.Sampler
 import me.qnox.opentelemetry.kotlin.sdk.Signal
+import me.qnox.opentelemetry.kotlin.sdk.TelemetryConfig
 import me.qnox.opentelemetry.kotlin.sdk.TelemetrySdk
 import me.qnox.opentelemetry.kotlin.sdk.engines
 import me.qnox.opentelemetry.kotlin.spi.BatchingProcessor
@@ -40,9 +41,6 @@ internal class EncodedPipeline private constructor(
 
     fun logs(library: InstrumentationScopeInfo): LogEngine = sdk.engines.logs(library.description())
 
-    private fun InstrumentationScopeInfo.description() =
-        ScopeDescription(name, version, schemaUrl) { fill(attributes) }
-
     /** What the pipelines of both signals need from their provider. */
     class Settings(
         val resource: Resource,
@@ -53,7 +51,20 @@ internal class EncodedPipeline private constructor(
         val limits: Limits.() -> Unit,
         /** Null when the engine is not to decide about sampling. */
         val sampler: Sampler? = null,
-    )
+    ) {
+        private val engineClock = clock.guarded(sdkErrorHandler)
+
+        /** An SDK that records as these settings say, and exports as [exports] says. */
+        fun sdk(exports: TelemetryConfig.() -> Unit): TelemetrySdk = TelemetrySdk {
+            resource(resource.schemaUrl) { fill(resource.attributes) }
+            clock = engineClock
+            this@Settings.sampler?.let { sampler = it }
+            // Each logger has a minimum of its own.
+            minimumSeverity = Severity.Trace
+            limits.apply(this@Settings.limits)
+            exports()
+        }
+    }
 
     companion object {
         /** Null when [processor] needs more than encoded batches. */
@@ -66,13 +77,7 @@ internal class EncodedPipeline private constructor(
                     else -> ExportResult.Sent
                 }
             }
-            val sdk = TelemetrySdk {
-                resource(settings.resource.schemaUrl) { fill(settings.resource.attributes) }
-                clock = settings.clock.guarded(settings.sdkErrorHandler)
-                settings.sampler?.let { sampler = it }
-                // Each logger has a minimum of its own.
-                minimumSeverity = Severity.Trace
-                limits.apply(settings.limits)
+            val sdk = settings.sdk {
                 limits.bufferedBytesPerSignal = bytes(batches.queueSize, QUEUED_BYTES_PER_RECORD)
                 limits.batchBytes = bytes(batches.batchSize, SENT_BYTES_PER_RECORD)
                 batchDelay = batches.delay
@@ -94,6 +99,10 @@ internal class EncodedPipeline private constructor(
         private val NEVER = 10_000.days
     }
 }
+
+/** This scope for the engine. */
+internal fun InstrumentationScopeInfo.description() =
+    ScopeDescription(name, version, schemaUrl) { fill(attributes) }
 
 /** This clock for the engine. When it throws, the time is unknown, but the telemetry is kept. */
 internal fun Clock.guarded(sdkErrorHandler: SdkErrorHandler): EngineClock =

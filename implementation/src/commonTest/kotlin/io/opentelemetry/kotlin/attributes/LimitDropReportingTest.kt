@@ -2,7 +2,6 @@ package io.opentelemetry.kotlin.attributes
 
 import io.opentelemetry.kotlin.FakeInstrumentationScopeInfo
 import io.opentelemetry.kotlin.behavior.AttributeLimitsBehavior
-import io.opentelemetry.kotlin.clock.FakeClock
 import io.opentelemetry.kotlin.error.FakeSdkErrorHandler
 import io.opentelemetry.kotlin.error.SdkErrorSeverity
 import io.opentelemetry.kotlin.init.config.SpanLimitConfig
@@ -10,10 +9,9 @@ import io.opentelemetry.kotlin.logging.SeverityNumber
 import io.opentelemetry.kotlin.logging.model.LogRecordModel
 import io.opentelemetry.kotlin.resource.FakeResource
 import io.opentelemetry.kotlin.tracing.FakeSpanContext
-import io.opentelemetry.kotlin.tracing.SpanKind
-import io.opentelemetry.kotlin.tracing.SpanLinkImpl
-import io.opentelemetry.kotlin.tracing.model.SpanLink
-import io.opentelemetry.kotlin.tracing.model.SpanModel
+import io.opentelemetry.kotlin.tracing.SpanCreationAction
+import io.opentelemetry.kotlin.tracing.model.ReadWriteSpan
+import io.opentelemetry.kotlin.tracing.startReadWriteSpan
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -46,7 +44,7 @@ internal class LimitDropReportingTest {
 
     @Test
     fun testEachSpanDropKindIsReported() {
-        val cases = listOf<Pair<String, SpanModel.() -> Unit>>(
+        val cases = listOf<Pair<String, ReadWriteSpan.() -> Unit>>(
             "Span.setAttribute" to {
                 setStringAttribute("a", "1")
                 setStringAttribute("b", "2")
@@ -103,9 +101,9 @@ internal class LimitDropReportingTest {
     @Test
     fun testCreationTimeDropsAreReported() {
         val cases = listOf(
-            createSpan(initialDroppedAttributesCount = 1),
-            createSpan(initialDroppedLinksCount = 1),
-            createSpan(initialLinks = listOf(linkWithAttributes(2))),
+            createSpan { repeat(2) { setStringAttribute("key$it", "value") } },
+            createSpan { repeat(2) { addLink(FakeSpanContext.VALID) } },
+            createSpan { addLink(FakeSpanContext.VALID) { repeat(2) { setStringAttribute("key$it", "value") } } },
         )
         assertEquals(cases.size, errorHandler.apiMisuses.size)
         assertTrue(errorHandler.apiMisuses.all { it.api == "Tracer.startSpan" })
@@ -113,7 +111,7 @@ internal class LimitDropReportingTest {
 
     @Test
     fun testCreationTimeDropSuppressesLaterReports() {
-        val span = createSpan(initialDroppedAttributesCount = 1)
+        val span = createSpan { repeat(2) { setStringAttribute("key$it", "value") } }
         span.addEvent("e1")
         span.addEvent("e2")
 
@@ -137,33 +135,10 @@ internal class LimitDropReportingTest {
         assertEquals(2, errorHandler.apiMisuses.size)
     }
 
-    private fun linkWithAttributes(count: Int): SpanLink =
-        SpanLinkImpl(FakeSpanContext.VALID, attributeLimit = 1, attributeValueLengthLimit = 100).apply {
-            repeat(count) { setStringAttribute("key$it", "value") }
-        }
-
     private fun createSpan(
         handler: FakeSdkErrorHandler = errorHandler,
-        initialLinks: List<SpanLink> = emptyList(),
-        initialDroppedAttributesCount: Int = 0,
-        initialDroppedLinksCount: Int = 0,
-    ) = SpanModel(
-        clock = FakeClock(),
-        processor = null,
-        name = "span",
-        spanKind = SpanKind.INTERNAL,
-        spanType = null,
-        startTimestamp = 1L,
-        instrumentationScopeInfo = FakeInstrumentationScopeInfo(),
-        resource = FakeResource(),
-        parent = FakeSpanContext.INVALID,
-        spanContext = FakeSpanContext.VALID,
-        spanLimitConfig = limits,
-        initialLinks = initialLinks,
-        initialDroppedAttributesCount = initialDroppedAttributesCount,
-        initialDroppedLinksCount = initialDroppedLinksCount,
-        sdkErrorHandler = handler,
-    )
+        action: (SpanCreationAction.() -> Unit)? = null,
+    ) = startReadWriteSpan(limits, handler, action = action)
 
     private fun createLogRecord() = LogRecordModel(
         resource = FakeResource(),

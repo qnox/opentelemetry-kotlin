@@ -11,6 +11,8 @@ import io.opentelemetry.kotlin.context.createThreadLocalCurrentContextStorage
 import io.opentelemetry.kotlin.context.installContextStorage
 import io.opentelemetry.kotlin.context.runWithContext
 import io.opentelemetry.kotlin.context.uninstallContextStorage
+import io.opentelemetry.kotlin.error.SdkError
+import io.opentelemetry.kotlin.error.setProcessSdkErrorHandler
 import io.opentelemetry.kotlin.tracing.Span
 import io.opentelemetry.kotlin.tracing.SpanContext
 import kotlinx.coroutines.Dispatchers
@@ -73,15 +75,23 @@ class ContextTest {
 
     @Test
     fun `scopes that end twice or in the wrong order say so`() {
-        val first = Context.current().set(color, "red").attach()
-        val second = Context.current().set(color, "blue").attach()
-        assertFalse(first.detach())
-        assertFalse(first.detach())
-        assertFalse(second.detach())
-        assertEquals("red", Context.current().get(color))
-        assertTrue(Context.current().attach().detach())
-        // The next test must not see what the wrong order left behind.
-        setCurrentThreadContext(null)
+        val errors = mutableListOf<SdkError>()
+        setProcessSdkErrorHandler(null)
+        assertTrue(setProcessSdkErrorHandler { errors += it })
+        try {
+            val first = Context.current().set(color, "red").attach()
+            val second = Context.current().set(color, "blue").attach()
+            assertFalse(first.detach())
+            assertFalse(first.detach())
+            assertFalse(second.detach())
+            assertEquals("red", Context.current().get(color))
+            assertTrue(Context.current().attach().detach())
+            assertEquals(List(3) { "Scope.detach" }, errors.map { (it as SdkError.ApiMisuse).api })
+        } finally {
+            setProcessSdkErrorHandler(null)
+            // The next test must not see what the wrong order left behind.
+            setCurrentThreadContext(null)
+        }
     }
 
     @Test

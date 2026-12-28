@@ -51,8 +51,14 @@ internal interface StructuredAttributes : AttributesMutator {
         is AnyValue.BoolValue -> setBooleanAttribute(key, value.value)
         is AnyValue.LongValue -> setLongAttribute(key, value.value)
         is AnyValue.DoubleValue -> setDoubleAttribute(key, value.value)
-        else -> setStructured(key, value.content())
+        else -> setAnyValue(key, value)
     }
+
+    /** Reads the lists and maps in [value], which can be the program's own. */
+    fun setAnyValue(
+        key: String,
+        value: AnyValue,
+    ) = setStructured(key, value.content())
 }
 
 /** What [AttributeSink.setStructured] takes for this value. */

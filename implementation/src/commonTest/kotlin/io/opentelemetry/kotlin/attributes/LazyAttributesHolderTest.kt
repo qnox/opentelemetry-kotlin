@@ -1,8 +1,10 @@
 package io.opentelemetry.kotlin.attributes
 
+import io.opentelemetry.kotlin.error.NoopSdkErrorHandler
+import io.opentelemetry.kotlin.init.config.SpanLimitConfig
 import io.opentelemetry.kotlin.tracing.FakeSpanContext
-import io.opentelemetry.kotlin.tracing.SpanEventImpl
 import io.opentelemetry.kotlin.tracing.SpanLinkImpl
+import io.opentelemetry.kotlin.tracing.startReadWriteSpan
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -10,16 +12,20 @@ internal class LazyAttributesHolderTest {
 
     @Test
     fun `holder without attributes is empty`() {
-        val event = SpanEventImpl("event", 1, attributeLimit = 1, attributeValueLengthLimit = 3)
-        assertEquals(emptyMap(), event.attributes)
-        assertEquals(0, event.droppedAttributesCount)
+        val link = SpanLinkImpl(FakeSpanContext.VALID, attributeLimit = 1, attributeValueLengthLimit = 3)
+        assertEquals(emptyMap(), link.attributes)
+        assertEquals(0, link.droppedAttributesCount)
     }
 
     @Test
     fun `event applies limits on first write`() {
-        val event = SpanEventImpl("event", 1, attributeLimit = 1, attributeValueLengthLimit = 3)
-        event.setStringAttribute("foo", "truncated")
-        event.setLongAttribute("bar", 2)
+        val limits = SpanLimitConfig(attributeCountPerEventLimit = 1, attributeValueLengthLimit = 3)
+        val span = startReadWriteSpan(limits, NoopSdkErrorHandler)
+        span.addEvent("event") {
+            setStringAttribute("foo", "truncated")
+            setLongAttribute("bar", 2)
+        }
+        val event = span.events.single()
         assertEquals(mapOf("foo" to "tru"), event.attributes)
         assertEquals(1, event.droppedAttributesCount)
     }

@@ -8,27 +8,27 @@ package me.qnox.opentelemetry.kotlin.official
 import io.opentelemetry.kotlin.error.SdkError
 import io.opentelemetry.kotlin.error.SdkErrorHandler
 import io.opentelemetry.kotlin.error.SdkErrorSeverity
+import io.opentelemetry.kotlin.error.guard
 import io.opentelemetry.kotlin.error.reportError
 
 /** The error handler of the process, for an SDK that has none of its own. */
 internal object ProcessErrors : SdkErrorHandler {
-    override fun onError(error: SdkError) = reportError(error)
+    override fun onError(error: SdkError) = reportToProcess(error)
 }
 
-/** The official API never throws. An error in the caller's block goes to the official error handler instead. */
-internal inline fun callUser(
-    what: String,
-    action: () -> Unit,
-) = ProcessErrors.callUser(what, action)
+/** Outside of [ProcessErrors], where the same call would mean the extension of [SdkErrorHandler] and never end. */
+private fun reportToProcess(error: SdkError) = reportError(error)
 
+/** The official API never throws. An error in the caller's block goes to the error handler instead. */
 internal inline fun SdkErrorHandler.callUser(
+    /** What failed if [action] throws. */
     what: String,
     action: () -> Unit,
 ) {
     try {
         action()
     } catch (error: Throwable) {
-        reportError(SdkError.UserCodeError(error, "The block for $what threw", SdkErrorSeverity.WARNING))
+        guard("$what failed") { throw error }
     }
 }
 
@@ -40,4 +40,4 @@ internal fun reportMisuse(
 internal fun SdkErrorHandler.reportMisuse(
     api: String,
     message: String,
-) = reportError(SdkError.ApiMisuse(api, message, SdkErrorSeverity.WARNING))
+) = this.reportError(SdkError.ApiMisuse(api, message, SdkErrorSeverity.WARNING))

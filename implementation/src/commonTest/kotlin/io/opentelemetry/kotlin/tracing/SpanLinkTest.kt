@@ -298,7 +298,7 @@ internal class SpanLinkTest {
         spanContext: SpanContext,
         attrs: Map<String, Any>
     ) {
-        assertEquals(spanContext, link.spanContext)
+        assertSameContext(spanContext, link.spanContext)
         assertEquals(attrs, link.attributes)
     }
 }

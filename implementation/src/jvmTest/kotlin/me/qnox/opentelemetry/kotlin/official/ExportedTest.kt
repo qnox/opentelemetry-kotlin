@@ -290,7 +290,7 @@ internal class ExportedTest {
             setStringAttribute("kept", "yes")
             error("broken")
         }
-        assertEquals(listOf("The block for a new span threw", "Logger.emit attributes failed"), errors)
+        assertEquals(listOf("SpanCreationAction failed", "Logger.emit attributes failed"), errors)
         assertEquals(mapOf<String, Any?>("kept" to "yes"), spans().getValue("a").attributesList.toMap())
     }
 

@@ -32,8 +32,10 @@ Changed source files carry a notice in their first line.
 | `exporters-otlp/build.gradle.kts` | WinHttp on Windows; the engine |
 | `exporters-otlp`: `OtlpClient`, `OtlpHttp...Exporter` | also send requests that the engine encoded |
 | `implementation`: `metrics`, `MeterProviderConfigImpl`, `MetricsConfig` | metrics are recorded and exported, by the engine; upstream 0.12.0 records nothing |
-| `implementation`: `LoggerImpl`, `LoggerProviderImpl`, `TracerProviderImpl`, `ParentBasedSampler`, `OpenTelemetryImplEntrypoint` | the engine records and exports spans and logs when it can, see "Spans and logs" |
-| `implementation`: `TracerImpl` | its decisions about ids and sampling moved to `SpanDecisions`, for the engine to use |
+| `implementation`: `LoggerImpl`, `LoggerProviderImpl`, `TracerProviderImpl`, `ParentBasedSampler`, `IdGeneratorImpl`, `OpenTelemetryImplEntrypoint` | the engine records spans and logs, see "Spans and logs" |
+| `implementation`: `LogRecordModel` | one small object for each record; `ReadWriteLogRecordImpl` deleted |
+| `implementation`: `TracerImpl`, `SpanModel`, `CreatedSpan`, `ReadWriteSpanImpl`, `SpanDataSnapshot`, `SpanEventImpl` | deleted: the engine makes all spans. Decisions about ids and sampling are in `SpanDecisions` |
+| `implementation` tests | make spans through `TestTracers.kt`; `SpanModelTest` deleted with its class |
 | `exporters-core`: `BatchSpanProcessorImpl`, `BatchLogRecordProcessorImpl` | tells the engine its settings when the exporter takes encoded requests |
 | `gradle-integration-test` fixtures | the fork's group |
 | `*/api/*.klib.api` | the new targets in the target lists, no other change |
@@ -80,11 +82,19 @@ no program could use them: its meter provider takes no exporter, and its instrum
 
 With `batchSpanProcessor(otlpHttpSpanExporter())` or `batchLogRecordProcessor(otlpHttpLogRecordExporter())` the engine
 encodes each span when it ends and each record in the call that emits it, and the exporter sends those bytes. Any other
-processor or exporter gets the same spans and records as upstream, through upstream's code. Tests compare the two paths
-field by field: `EncodedSpansTest` and `EncodedLogsTest`.
+processor or exporter gets the span or record itself through the official interfaces. A span keeps its attributes, events and
+links encoded, and decodes them when the processor reads them. Tests compare the two ways field by field: `EncodedSpansTest`
+and `EncodedLogsTest`.
 
 Samplers and id generators that a program wrote work with both. The default ones are not asked for each span: the engine
 does the same itself.
+
+What differs from upstream with a processor that the program wrote:
+
+- Attributes that were set with `setAnyValueAttribute` read back as plain values and lists.
+- An attribute that is set again moves to the end.
+- The context of a link is an equal copy of the one that was passed.
+- Some texts in error reports name the block that failed instead of the internal function.
 
 What differs from upstream when the engine encodes:
 
@@ -98,8 +108,8 @@ What differs from upstream when the engine encodes:
 
 `src/nativeBenchmark` of `engine` and `implementation` builds two programs for Linux x64 with the code in
 `fork/native-benchmark`. `./gradlew checkAllocations` counts the objects that each operation allocates and fails when
-there are more than `AllowedObjects.kt` lists. With a processor that the program wrote itself, a span needs about 85 objects
-and a log record 19, because it goes through upstream's code. `timings` prints nanoseconds: `./gradlew
+there are more than `AllowedObjects.kt` lists. With a processor that the program wrote itself, a span needs one
+object, one more with attributes, and a log record one. What the processor reads or exports costs extra. `timings` prints nanoseconds: `./gradlew
 :implementation:linkTimingsReleaseExecutableLinuxX64`, then run `timings.kexe [filter] [threads]`.
 
 ## New files

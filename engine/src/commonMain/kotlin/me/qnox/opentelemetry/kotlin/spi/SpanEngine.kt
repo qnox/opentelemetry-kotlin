@@ -81,11 +81,14 @@ public abstract class SpanEngine {
         error: Throwable,
     )
 
-    /** An empty scope for the attributes of an event, which the caller gives back with [end]. Scopes nest. */
-    public abstract fun beginEvent(): AttributeSink
+    /**
+     * An empty scope for the attributes of an event, which the caller gives back with [end]. Scopes nest. Null when the
+     * span has no room for another event, which then counts as dropped.
+     */
+    public abstract fun beginEvent(span: SpanRecord): AttributeSink?
 
     /** Like [beginEvent] for a link. */
-    public abstract fun beginLink(): AttributeSink
+    public abstract fun beginLink(span: SpanRecord): AttributeSink?
 
     public abstract fun end(scope: AttributeScope)
 

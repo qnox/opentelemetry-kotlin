@@ -22,12 +22,14 @@ internal class OfficialTracer(
     private val errors: SdkErrorHandler = ProcessErrors,
     /** Null when the engine decides. */
     private val decider: SpanDecider? = null,
+    /** Null when the engine exports the spans. */
+    private val processing: SpanProcessing? = null,
 ) : Tracer {
-    private val source = SpanSource(engine, errors)
+    private val source = SpanSource(engine, errors, processing?.clock)
 
     @Volatile private var hasReportedSpanType = false
 
-    override fun enabled(): Boolean = engine.isEnabled
+    override fun enabled(): Boolean = engine.isEnabled && processing?.isShutdown != true
 
     override fun startSpan(
         name: String,
@@ -40,12 +42,13 @@ internal class OfficialTracer(
         errors.callUser("Tracer.startSpan") {
             val context = parentContext ?: Context.current()
             if (!canStart(name)) return withoutRecording(context)
-            val startNanos = maxOf(startTimestamp, SpanEngine.NOW)
+            val startNanos = if (startTimestamp > 0) startTimestamp else source.now()
             if (decider != null) return decided(decider, name, context, spanKind, startNanos, spanType, action)
-            val span = OfficialSpan(source, name, spanKind.number())
+            val span = newSpan(name, spanKind, if (processing == null) null else foreignSpan(context))
             span.spanType = checkedSpanType(spanType)
             engine.start(span, spanOf(context), startNanos)
-            if (action != null) errors.callUser("a new span") { span.action() }
+            if (action != null) errors.callUser("SpanCreationAction") { span.action() }
+            if (span is ProcessedSpan && span.recorded) span.started(context)
             return span
         }
         return withoutRecording(Context.root())
@@ -64,15 +67,43 @@ internal class OfficialTracer(
         val checkedType = checkedSpanType(spanType)
         val decision = decider.decide(name, context, parent, spanKind, action)
         if (!decision.isRecorded) return Span.nonRecording(decision.context, parent)
-        val span = DecidedSpan(source, name, spanKind.number(), parent)
+        val span = newSpan(name, spanKind, parent.withoutSpan())
         span.spanType = checkedType
         engine.startDecided(span, decision.context.recordOrZero(), parent.record(), true, startNanos)
         span.droppedAttributes = decision.droppedAttributes
         span.droppedLinks = decision.droppedLinks
-        if (span.hasDropped) span.reportDrop("Tracer.startSpan", if (span.droppedAttributes > 0) "Attribute" else "Link")
+        val dropped =
+            when {
+                span.droppedAttributes > 0 -> "Attribute"
+                span.droppedLinks > 0 -> "Link"
+                decision.hasDroppedLinkAttributes -> "Link attribute"
+                else -> null
+            }
+        if (dropped != null) span.reportDrop("Tracer.startSpan", dropped)
         decision.describe(span)
+        if (span is ProcessedSpan) span.started(context)
         return span
     }
+
+    private fun newSpan(
+        name: String,
+        kind: SpanKind,
+        decidedParent: SpanContext? = null,
+    ): OfficialSpan =
+        when {
+            processing != null -> ProcessedSpan(source, processing, name, kind.number(), decidedParent)
+            decidedParent != null -> DecidedSpan(source, name, kind.number(), decidedParent)
+            else -> OfficialSpan(source, name, kind.number())
+        }
+
+    /** The context of a parent that is not one of our spans, or null. */
+    private fun foreignSpan(context: Context): SpanContext? {
+        val span = Span.fromContext(context)
+        return if (span is OfficialSpan && span.record === span) null else span.spanContext
+    }
+
+    /** So that a chain of spans does not stay in memory. */
+    private fun SpanContext.withoutSpan(): SpanContext = if (this is OfficialSpan) detached() else this
 
     /** Null when no span can start. */
     fun <R> startSpan(
@@ -81,14 +112,14 @@ internal class OfficialTracer(
         spanKind: SpanKind,
         outer: Continuation<R>,
     ): CoroutineSpan<R>? {
-        if (decider != null || !canStart(name)) return null
+        if (decider != null || processing != null || !canStart(name)) return null
         val span = CoroutineSpan(source, name, spanKind.number(), parentContext, outer)
         engine.start(span, spanOf(parentContext))
         return span
     }
 
     private fun canStart(name: String): Boolean {
-        if (!engine.isEnabled) return false
+        if (!enabled()) return false
         if (name.isBlank()) errors.reportMisuse("Tracer.startSpan", "Span name must be non-empty")
         return name.isNotBlank()
     }
@@ -131,6 +162,16 @@ private const val MAX_SPAN_TYPE = 255
 private const val MAX_REPORTED_SPAN_TYPE = 64
 private const val SPAN_TYPE_SYNTAX =
     "Span types must be 1-$MAX_SPAN_TYPE ASCII characters, start with a letter, and contain only ASCII letters, digits, '_', and '.'."
+
+/** The reverse of [number]. */
+internal fun spanKindOf(number: Int): SpanKind =
+    when (number) {
+        2 -> SpanKind.SERVER
+        3 -> SpanKind.CLIENT
+        4 -> SpanKind.PRODUCER
+        5 -> SpanKind.CONSUMER
+        else -> SpanKind.INTERNAL
+    }
 
 /** In OTLP. */
 private fun SpanKind.number(): Int =

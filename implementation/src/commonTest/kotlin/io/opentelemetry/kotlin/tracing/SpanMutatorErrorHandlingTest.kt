@@ -1,7 +1,6 @@
 package io.opentelemetry.kotlin.tracing
 
 import io.opentelemetry.kotlin.Clock
-import io.opentelemetry.kotlin.FakeInstrumentationScopeInfo
 import io.opentelemetry.kotlin.attributes.AnyValue
 import io.opentelemetry.kotlin.clock.FakeClock
 import io.opentelemetry.kotlin.error.FakeSdkErrorHandler
@@ -9,11 +8,9 @@ import io.opentelemetry.kotlin.error.SdkError
 import io.opentelemetry.kotlin.error.SdkErrorHandler
 import io.opentelemetry.kotlin.error.SdkErrorSeverity
 import io.opentelemetry.kotlin.init.config.SpanLimitConfig
-import io.opentelemetry.kotlin.resource.FakeResource
 import io.opentelemetry.kotlin.tracing.export.FakeSpanProcessor
 import io.opentelemetry.kotlin.tracing.model.ReadWriteSpan
 import io.opentelemetry.kotlin.tracing.model.SpanCreationCollector
-import io.opentelemetry.kotlin.tracing.model.SpanModel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -78,7 +75,7 @@ internal class SpanMutatorErrorHandlingTest {
         }
 
         val link = span.links.single()
-        assertEquals(FakeSpanContext.VALID, link.spanContext)
+        assertSameContext(FakeSpanContext.VALID, link.spanContext)
         assertEquals(mapOf("a" to "value"), link.attributes)
         assertEquals("boom", errorHandler.userCodeErrors.single().cause.message)
     }
@@ -144,21 +141,7 @@ internal class SpanMutatorErrorHandlingTest {
         clock: Clock = FakeClock(),
         processor: FakeSpanProcessor? = null,
         errorHandler: SdkErrorHandler,
-    ) = SpanModel(
-        clock = clock,
-        processor = processor,
-        name = "span",
-        spanKind = SpanKind.INTERNAL,
-        spanType = null,
-        startTimestamp = 0L,
-        instrumentationScopeInfo = FakeInstrumentationScopeInfo(),
-        resource = FakeResource(),
-        parent = FakeSpanContext.INVALID,
-        spanContext = FakeSpanContext.VALID,
-        spanLimitConfig = truncatingLimits,
-        initialLinks = emptyList(),
-        sdkErrorHandler = errorHandler,
-    )
+    ) = startReadWriteSpan(truncatingLimits, errorHandler, clock, processor ?: FakeSpanProcessor())
 
     private class Case(
         val name: String,

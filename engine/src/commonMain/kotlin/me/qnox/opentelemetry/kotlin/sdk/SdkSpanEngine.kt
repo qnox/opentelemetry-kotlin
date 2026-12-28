@@ -8,6 +8,7 @@ package me.qnox.opentelemetry.kotlin.sdk
 import me.qnox.opentelemetry.kotlin.AttributeScope
 import me.qnox.opentelemetry.kotlin.spi.AttributeSink
 import me.qnox.opentelemetry.kotlin.spi.SpanEngine
+import me.qnox.opentelemetry.kotlin.spi.SpanKeeper
 import me.qnox.opentelemetry.kotlin.spi.SpanRecord
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -15,7 +16,8 @@ import kotlin.coroutines.cancellation.CancellationException
 internal class SdkSpanEngine(
     scope: Scope,
     private val context: SdkContext,
-) : SpanEngine() {
+) : SpanEngine(),
+    SpanKeeper {
     val collector = RecordCollector(scope, context.resource, context.spanBudget)
     private val queue = collector.queue
     override val isEnabled: Boolean get() = !context.isClosed
@@ -23,7 +25,9 @@ internal class SdkSpanEngine(
     /** Guard the data of spans that several threads write to. Spans share them, so a span needs no lock of its own. */
     private val locks = Array(LOCKS) { SpinLock() }
 
-    private inline fun <T> SpanRecord.locked(action: () -> T): T = locks[id.toInt() and (LOCKS - 1)].withLock(action)
+    private fun lockOf(span: SpanRecord): SpinLock = locks[span.id.toInt() and (LOCKS - 1)]
+
+    private inline fun <T> SpanRecord.locked(action: () -> T): T = lockOf(this).withLock(action)
 
     override fun start(
         span: SpanRecord,
@@ -134,8 +138,34 @@ internal class SdkSpanEngine(
         if (!recorded) context.losses.span()
     }
 
+    override fun close(span: SpanRecord) {
+        val state = threadState()
+        span.locked {
+            if (span.ended) return
+            val data = span.data
+            val content = content(data, span.dataSize)
+            ended(span)
+            if (content != null) store(span, content, content.size)
+            if (data != null) state.recycleSpanBuffer(data)
+        }
+    }
+
+    override fun content(span: SpanRecord): ByteArray? =
+        span.locked { if (span.ended) span.data else content(span.data, span.dataSize) }
+
+    private fun content(
+        data: ByteArray?,
+        size: Int,
+    ): ByteArray? = if (size == 0) null else data?.copyOf(size)
+
+    override fun lock(span: SpanRecord) = lockOf(span).lock()
+
+    override fun unlock(span: SpanRecord) = lockOf(span).unlock()
+
+    override fun currentThread(): Any = threadState()
+
     /** A cancelled coroutine has not failed. */
-    private fun describe(
+    override fun describe(
         span: SpanRecord,
         failure: Throwable,
     ) {
@@ -250,9 +280,28 @@ internal class SdkSpanEngine(
         }
     }
 
-    override fun beginEvent(): AttributeSink = context.acquire(context.attributesPerEvent)
+    override fun beginEvent(span: SpanRecord): AttributeSink? {
+        if (!hasRoom(span, SpanFields.EVENTS, context.eventsPerSpan) { span.droppedEvents++ }) return null
+        return context.acquire(context.attributesPerEvent)
+    }
 
-    override fun beginLink(): AttributeSink = context.acquire(context.attributesPerLink)
+    override fun beginLink(span: SpanRecord): AttributeSink? {
+        if (!hasRoom(span, SpanFields.LINKS, context.linksPerSpan) { span.droppedLinks++ }) return null
+        return context.acquire(context.attributesPerLink)
+    }
+
+    private inline fun hasRoom(
+        span: SpanRecord,
+        field: Int,
+        limit: Int,
+        onFull: () -> Unit,
+    ): Boolean =
+        span.locked {
+            val data = span.data
+            val isFull = !span.ended && data != null && SpanData.count(data, span.dataSize, SpanData.firstByte(field)) >= limit
+            if (isFull) onFull()
+            !isFull
+        }
 
     override fun end(scope: AttributeScope) = context.release(scope)
 
@@ -288,7 +337,7 @@ internal class SdkSpanEngine(
             if (span.ended) return
             val size = span.dataSize
             val data = SpanData.withRoom(state, span.data, size, entry.size)
-            if (SpanData.count(data, size, entry) < limit) {
+            if (SpanData.count(data, size, entry.buffer[0]) < limit) {
                 append(span, data, size, entry)
             } else {
                 store(span, data, size)

@@ -5,6 +5,8 @@
 
 package me.qnox.opentelemetry.kotlin.official
 
+import io.opentelemetry.kotlin.Clock
+import io.opentelemetry.kotlin.attributes.AnyValue
 import io.opentelemetry.kotlin.attributes.AttributesMutator
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.error.SdkErrorHandler
@@ -20,7 +22,7 @@ import me.qnox.opentelemetry.kotlin.spi.SpanRecord
 
 /** A span, its context and its creation scope in one object, so that a span costs one allocation. */
 internal open class OfficialSpan(
-    private val source: SpanSource,
+    protected val source: SpanSource,
     name: String,
     kindNumber: Int,
 ) : SpanRecord(name, kindNumber),
@@ -30,6 +32,12 @@ internal open class OfficialSpan(
     StructuredAttributes {
     private val engine: SpanEngine get() = source.engine
     private var hasReportedDrop = false
+
+    /** Whether the calling thread may change the span. */
+    protected open val takesData: Boolean get() = active
+
+    /** What the children of this span get to know about it. */
+    open val record: SpanRecord get() = this
     override val spanContext: SpanContext get() = this
     override val traceId: String get() = hex(traceHigh) + hex(traceLow)
     override val traceIdBytes: ByteArray get() = bytes(traceHigh) + bytes(traceLow)
@@ -37,9 +45,12 @@ internal open class OfficialSpan(
     override val spanIdBytes: ByteArray get() = bytes(id)
     override val traceFlags: TraceFlags get() = traceFlagsOf(flags)
     override val isSampled: Boolean get() = sampled
-    override val isValid: Boolean get() = id != 0L
+    override val isValid: Boolean get() = id != 0L && (traceHigh or traceLow) != 0L
     override val isRemote: Boolean get() = false
     override val traceState: TraceState get() = traceStateOf(traceStateHeader)
+
+    /** This context without the span. */
+    fun detached(): SpanContext = spanContext(traceIdBytes, spanIdBytes, flags, remote = false, traceStateHeader)
 
     /** Made from its parts instead of kept, so that a chain of spans does not stay in memory. */
     override val parent: SpanContext
@@ -56,6 +67,10 @@ internal open class OfficialSpan(
 
     override fun setName(name: String) {
         if (name.isBlank()) return source.errors.reportMisuse("Span.setName", "Span name must be non-empty")
+        rename(name)
+    }
+
+    protected open fun rename(name: String) {
         if (active) spanName = name
     }
 
@@ -68,7 +83,7 @@ internal open class OfficialSpan(
     }
 
     /** Records why the span failed, and ends it. */
-    fun endWith(failure: Throwable) {
+    open fun endWith(failure: Throwable) {
         if (!ended) engine.end(this, failure)
     }
 
@@ -77,10 +92,10 @@ internal open class OfficialSpan(
         timestamp: Long,
         attributes: (AttributesMutator.() -> Unit)?,
     ) {
-        if (!active) return
+        if (!takesData) return
         reportingDrops("Span.addEvent", "Event") {
-            withAttributes(attributes, engine::beginEvent, "Span.addEvent", "Event attribute") {
-                engine.event(this, name, it, maxOf(timestamp, SpanEngine.NOW))
+            withAttributes(attributes, { engine.beginEvent(this) }, "Span.addEvent", "Event attribute") {
+                engine.event(this, name, it, if (timestamp > 0) timestamp else source.now())
             }
         }
     }
@@ -89,10 +104,10 @@ internal open class OfficialSpan(
         spanContext: SpanContext,
         attributes: (AttributesMutator.() -> Unit)?,
     ) {
-        if (!active) return
+        if (!takesData) return
         reportingDrops("Span.addLink", "Link") {
             val target = spanContext.recordOrZero()
-            withAttributes(attributes, engine::beginLink, "Span.addLink", "Link attribute") {
+            withAttributes(attributes, { engine.beginLink(this) }, "Span.addLink", "Link attribute") {
                 // The specification wants a link without a target only for what else it says.
                 val isEmpty = target.id == 0L && target.traceStateHeader == null && it?.isEmpty != false
                 if (!isEmpty) engine.link(this, target, it)
@@ -123,15 +138,16 @@ internal open class OfficialSpan(
 
     private inline fun withAttributes(
         noinline attributes: (AttributesMutator.() -> Unit)?,
-        begin: () -> AttributeSink,
+        /** Null when the span has no room. */
+        begin: () -> AttributeSink?,
         api: String,
         what: String,
         action: (AttributeSink?) -> Unit,
     ) {
         if (attributes == null) return action(null)
-        val scope = begin()
+        val scope = begin() ?: return
         try {
-            scope.fill(attributes, source.errors)
+            scope.fill(attributes, source.errors, "Span attributes")
             if (scope.dropped > 0) reportDrop(api, what)
             action(scope)
         } finally {
@@ -143,35 +159,42 @@ internal open class OfficialSpan(
         key: String,
         value: String,
     ) {
-        if (active) reportingDrops(SET_ATTRIBUTE, "Attribute") { engine.set(this, key, value) }
+        if (takesData) reportingDrops(SET_ATTRIBUTE, "Attribute") { engine.set(this, key, value) }
     }
 
     override fun setLongAttribute(
         key: String,
         value: Long,
     ) {
-        if (active) reportingDrops(SET_ATTRIBUTE, "Attribute") { engine.set(this, key, value) }
+        if (takesData) reportingDrops(SET_ATTRIBUTE, "Attribute") { engine.set(this, key, value) }
     }
 
     override fun setDoubleAttribute(
         key: String,
         value: Double,
     ) {
-        if (active) reportingDrops(SET_ATTRIBUTE, "Attribute") { engine.set(this, key, value) }
+        if (takesData) reportingDrops(SET_ATTRIBUTE, "Attribute") { engine.set(this, key, value) }
     }
 
     override fun setBooleanAttribute(
         key: String,
         value: Boolean,
     ) {
-        if (active) reportingDrops(SET_ATTRIBUTE, "Attribute") { engine.set(this, key, value) }
+        if (takesData) reportingDrops(SET_ATTRIBUTE, "Attribute") { engine.set(this, key, value) }
+    }
+
+    override fun setAnyValue(
+        key: String,
+        value: AnyValue,
+    ) {
+        if (takesData) reportingDrops(SET_ATTRIBUTE, "Attribute") { engine.setStructured(this, key, value.content()) }
     }
 
     override fun setStructured(
         key: String,
         value: Any?,
     ) {
-        if (active) reportingDrops(SET_ATTRIBUTE, "Attribute") { engine.setStructured(this, key, value) }
+        if (takesData) reportingDrops(SET_ATTRIBUTE, "Attribute") { engine.setStructured(this, key, value) }
     }
 }
 
@@ -181,10 +204,14 @@ private const val SET_ATTRIBUTE = "Span.setAttribute"
 internal class SpanSource(
     val engine: SpanEngine,
     val errors: SdkErrorHandler,
-)
+    /** Null for the engine's own. */
+    private val clock: Clock?,
+) {
+    fun now(): Long = clock?.now() ?: SpanEngine.NOW
+}
 
 /** The span of [context] in a form that an engine reads. Null without a valid one. */
 internal fun spanOf(context: Context): SpanRecord? {
     val span = Span.fromContext(context)
-    return span as? OfficialSpan ?: span.spanContext.record()
+    return if (span is OfficialSpan) span.record else span.spanContext.record()
 }

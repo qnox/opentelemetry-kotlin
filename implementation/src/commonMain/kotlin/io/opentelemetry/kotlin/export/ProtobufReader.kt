@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package io.opentelemetry.kotlin.metrics.export
+package io.opentelemetry.kotlin.export
 
 /**
  * Reads a protobuf message from [bytes] between [position] and [end]. After [fields] has announced a field, exactly one of
@@ -56,9 +56,13 @@ internal class ProtobufReader(
         }
     }
 
-    fun fixed64(): Long {
+    fun fixed64(): Long = fixed(Long.SIZE_BYTES)
+
+    fun fixed32(): Int = fixed(Int.SIZE_BYTES).toInt()
+
+    private fun fixed(size: Int): Long {
         var value = 0L
-        for (i in 0 until Long.SIZE_BYTES) {
+        for (i in 0 until size) {
             value = value or ((bytes[position++].toLong() and BYTE_MASK) shl (i * Byte.SIZE_BITS))
         }
         return value

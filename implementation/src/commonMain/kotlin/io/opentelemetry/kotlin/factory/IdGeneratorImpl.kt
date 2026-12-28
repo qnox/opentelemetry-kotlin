@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.factory
 
 import io.opentelemetry.kotlin.propagation.utils.SPAN_ID_BYTES
@@ -17,6 +18,9 @@ import kotlin.random.Random
 internal class IdGeneratorImpl(
     private val random: Random = Random.Default
 ) : IdGenerator {
+
+    /** Whether any other source of random ids does as well. */
+    val isDefault: Boolean get() = random === Random.Default
 
     override fun generateTraceIdBytes(): ByteArray = generateId(TRACE_ID_BYTES)
     override fun generateSpanIdBytes(): ByteArray = generateId(SPAN_ID_BYTES)

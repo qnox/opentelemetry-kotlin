@@ -100,7 +100,7 @@ internal constructor(
         crossinline attributes: AttributeScope.() -> Unit,
     ) {
         if (!isActive) return
-        val scope = engine.beginEvent()
+        val scope = engine.beginEvent(this) ?: return
         try {
             scope.attributes()
             engine.event(this, name, scope)

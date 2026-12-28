@@ -48,11 +48,11 @@ private fun contexts() = mapOf(
     "context: parent made current + child" to 4,
 )
 
-/** What upstream's code allocates. These only keep it from getting worse. */
+/** With a processor that the program wrote: the span or the log record, and one encoded array for the attributes. */
 private fun ownProcessor() = mapOf(
-    "own processor: span, start + end" to 85,
-    "own processor: span, start + 1 attribute + end" to 95,
-    "own processor: log, string body" to 19,
+    "own processor: span, start + end" to 1,
+    "own processor: span, start + 1 attribute + end" to 2,
+    "own processor: log, string body" to 1,
 )
 
 /** A coroutine that is comparable, but has no span, needs 3. */

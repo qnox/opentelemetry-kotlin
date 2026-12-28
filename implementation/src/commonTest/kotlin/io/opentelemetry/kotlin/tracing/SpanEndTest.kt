@@ -11,7 +11,6 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -130,17 +129,25 @@ internal class SpanEndTest {
             setStringAttribute("key", "value")
         }.end()
 
-        // SpanDataImpl holds plain data rather than a reference to the span model. The
-        // model, its lock, and its attributes are not retained once a span ends
         val endedSpan = processor.endCalls.single()
-        assertIs<SpanDataImpl>(endedSpan)
 
         // already a snapshot
         assertSame(endedSpan, endedSpan.toSpanData())
 
-        // ending callback receives the live span
-        val endingSpan: Any = processor.endingCalls.single()
-        assertFalse(endedSpan === endingSpan)
+        // the span that the callbacks got cannot change it any more
+        processor.endingCalls.single().apply {
+            setName("changed")
+            setStringAttribute("key", "changed")
+            setStringAttribute("other", "value")
+            setStatus(StatusData.Error("changed"))
+            addEvent("changed")
+            addLink(FakeSpanContext.VALID)
+        }
+        assertEquals("test", endedSpan.name)
+        assertEquals(mapOf("key" to "value"), endedSpan.attributes)
+        assertEquals(StatusData.Unset, endedSpan.status)
+        assertTrue(endedSpan.events.isEmpty())
+        assertTrue(endedSpan.links.isEmpty())
     }
 
     @Test

@@ -85,7 +85,9 @@ internal fun bytes(value: Long): ByteArray =
         (value ushr (Long.SIZE_BITS - Byte.SIZE_BITS * (it + 1))).toByte()
     }
 
+/** 0 when there are not enough bytes. */
 private fun ByteArray.long(offset: Int): Long {
+    if (size < offset + Long.SIZE_BYTES) return 0
     var value = 0L
     for (i in offset until offset + Long.SIZE_BYTES) value = (value shl Byte.SIZE_BITS) or (this[i].toLong() and 0xff)
     return value

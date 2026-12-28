@@ -180,6 +180,18 @@ internal class MetricExportTest {
     }
 
     @Test
+    fun `errors in attribute blocks go to the configured handler`() = test {
+        val sdk = sdk()
+        val meter = sdk.meterProvider.getMeter("library")
+        meter.createLongUpDownCounter("queue").add(1) { error("queue") }
+        meter.createLongCounter("requests").add(1) { error("requests") }
+        meter.createDoubleHistogram("duration").record(1.0) { error("duration") }
+        assertEquals(listOf("queue", "requests", "duration"), errors.userCodeErrors.map { it.cause.message })
+        assertEquals(setOf("queue", "requests", "duration"), sdk.exported().keys)
+        sdk.shutdown()
+    }
+
+    @Test
     fun `metrics are exported at the interval`() = test {
         val exported = CompletableDeferred<List<MetricData>>()
         val sdk = sdk(

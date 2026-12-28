@@ -25,7 +25,9 @@ kotlin {
                 api(project(":engine"))
                 api(project(":sdk-api"))
                 api(project(":error-handling"))
+                implementation(project(":model"))
                 implementation(project(":noop"))
+                implementation(project(":sdk-common"))
             }
         }
         // the tests block their thread, which JS cannot do

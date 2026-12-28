@@ -7,6 +7,7 @@ package me.qnox.opentelemetry.kotlin.official
 
 import io.opentelemetry.kotlin.attributes.AttributesMutator
 import io.opentelemetry.kotlin.context.Context
+import io.opentelemetry.kotlin.error.SdkErrorHandler
 import io.opentelemetry.kotlin.metrics.DoubleHistogram
 import io.opentelemetry.kotlin.metrics.LongHistogram
 import io.opentelemetry.kotlin.metrics.Meter
@@ -84,13 +85,13 @@ public fun Meter.createLongCounter(
     name: String,
     unit: String? = null,
     description: String? = null,
-): LongCounter = OfficialLongCounter(engineFor(name), name, unit, description)
+): LongCounter = OfficialLongCounter(engineFor(name), errors, name, unit, description)
 
 public fun Meter.createDoubleCounter(
     name: String,
     unit: String? = null,
     description: String? = null,
-): DoubleCounter = OfficialDoubleCounter(engineFor(name), name, unit, description)
+): DoubleCounter = OfficialDoubleCounter(engineFor(name), errors, name, unit, description)
 
 /** [boundaries] are the upper bounds of the buckets, in ascending order. Null takes those of the specification. */
 public fun Meter.createLongHistogram(
@@ -98,7 +99,7 @@ public fun Meter.createLongHistogram(
     unit: String? = null,
     description: String? = null,
     boundaries: DoubleArray? = null,
-): LongHistogram = OfficialLongHistogram(engineFor(name), name, unit, description, boundaries)
+): LongHistogram = OfficialLongHistogram(engineFor(name), errors, name, unit, description, boundaries)
 
 /** [boundaries] are the upper bounds of the buckets, in ascending order. Null takes those of the specification. */
 public fun Meter.createDoubleHistogram(
@@ -106,8 +107,10 @@ public fun Meter.createDoubleHistogram(
     unit: String? = null,
     description: String? = null,
     boundaries: DoubleArray? = null,
-): DoubleHistogram = OfficialDoubleHistogram(engineFor(name), name, unit, description, boundaries)
+): DoubleHistogram = OfficialDoubleHistogram(engineFor(name), errors, name, unit, description, boundaries)
 
 private fun Meter.engineFor(instrument: String): MetricEngine = (this as? EngineMeter)?.engineFor(instrument) ?: noopEngine()
+
+private val Meter.errors: SdkErrorHandler get() = (this as? EngineMeter)?.errors ?: ProcessErrors
 
 private fun noopEngine(): MetricEngine = NoopTelemetryEngines.metrics(ScopeDescription("noop"))

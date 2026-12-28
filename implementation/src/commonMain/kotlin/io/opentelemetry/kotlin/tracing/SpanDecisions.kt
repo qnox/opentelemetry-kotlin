@@ -109,21 +109,19 @@ internal class SpanDecisions(
         private val result: SamplingResult,
     ) : SpanDecision {
         private val attributes: AttributeContainer? get() = collector?.attributes
-        val links: List<SpanLink> get() = collector?.links.orEmpty()
+        private val links: List<SpanLink> get() = collector?.links.orEmpty()
         override val droppedAttributes: Int get() = collector?.droppedAttributesCount ?: 0
         override val droppedLinks: Int get() = collector?.droppedLinksCount ?: 0
+        override val hasDroppedLinkAttributes: Boolean get() = links.any { it.droppedAttributes > 0 }
+        private val SpanLink.droppedAttributes: Int get() = (this as? LazyAttributesHolder)?.droppedAttributesCount ?: 0
 
         override fun describe(span: SpanCreationAction) {
             for (link in links) {
                 span.addLink(link.spanContext) {
                     copyAttributes(link)
-                    addDropped((link as? LazyAttributesHolder)?.droppedAttributesCount ?: 0)
+                    addDropped(link.droppedAttributes)
                 }
             }
-            describeWithoutLinks(span)
-        }
-
-        fun describeWithoutLinks(span: SpanCreationAction) {
             attributes?.let { span.copyAttributes(it) }
             span.copyAttributes(userCode { result.attributes.typedAttributesOrConvert() })
         }

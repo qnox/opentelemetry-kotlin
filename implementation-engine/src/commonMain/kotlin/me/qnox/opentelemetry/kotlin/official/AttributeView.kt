@@ -42,10 +42,11 @@ internal class AttributeView(
 /** Runs [attributes] on this scope. What they set before they throw is kept. */
 internal fun AttributeSink.fill(
     attributes: AttributesMutator.() -> Unit,
-    errors: SdkErrorHandler = ProcessErrors,
+    errors: SdkErrorHandler,
+    what: String = "Attributes",
 ) {
     val target = attributeView()
-    errors.callUser("attributes") { target.attributes() }
+    errors.callUser(what) { target.attributes() }
 }
 
 /** The official setters of this scope. */

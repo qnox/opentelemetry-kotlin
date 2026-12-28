@@ -35,16 +35,19 @@ internal object SpanData {
         return if (attributes < maxAttributes) size else -1
     }
 
-    /** How many fields that start like [entry] are in [data]. */
+    /** Of the encoded [field], whose tag tells it apart from the other ones here. */
+    fun firstByte(field: Int): Byte = (field shl 3 or WireType.BYTES).toByte()
+
+    /** How many fields that start with [firstByte] are in [data]. */
     fun count(
         data: ByteArray,
         size: Int,
-        entry: ProtobufWriter,
+        firstByte: Byte,
     ): Int {
         var count = 0
         var position = 0
         while (position < size) {
-            if (data[position] == entry.buffer[0]) count++
+            if (data[position] == firstByte) count++
             position = fieldEnd(data, position)
         }
         return count

@@ -27,12 +27,13 @@ import io.opentelemetry.kotlin.provider.ApiProviderImpl
 import io.opentelemetry.kotlin.tracing.sampling.SamplerCloseable
 import io.opentelemetry.kotlin.tracing.sampling.guarded
 import io.opentelemetry.kotlin.tracing.sampling.toEngineSampler
+import me.qnox.opentelemetry.kotlin.official.SpanDecider
 import me.qnox.opentelemetry.kotlin.official.asTracer
 import me.qnox.opentelemetry.kotlin.sdk.Signal
 import me.qnox.opentelemetry.kotlin.sdk.TelemetrySdk
 
 internal class TracerProviderImpl(
-    private val clock: Clock,
+    clock: Clock,
     tracingConfig: TracingConfig,
     private val idGenerator: IdGenerator,
     private val attributeLimits: AttributeLimitsBehavior,
@@ -50,28 +51,38 @@ internal class TracerProviderImpl(
     private val spanLimitConfig = SpanLimitConfig(spanLimits)
 
     /** Null when the engine cannot make the ids or the sampling decisions. */
-    private val engineSampler = configuredSampler.toEngineSampler().takeIf { idGenerator is IdGeneratorImpl }
+    private val engineSampler = configuredSampler.toEngineSampler().takeIf {
+        idGenerator is IdGeneratorImpl && idGenerator.isDefault
+    }
+
+    private val settings = EncodedPipeline.Settings(
+        resource = tracingConfig.resource,
+        clock = clock,
+        sdkErrorHandler = sdkErrorHandler,
+        metrics = metrics,
+        sampler = engineSampler,
+        limits = {
+            attributesPerSpan = spanLimitConfig.attributeCountLimit
+            eventsPerSpan = spanLimitConfig.eventCountLimit
+            linksPerSpan = spanLimitConfig.linkCountLimit
+            attributesPerEvent = spanLimitConfig.attributeCountPerEventLimit
+            attributesPerLink = spanLimitConfig.attributeCountPerLinkLimit
+            attributeValueLength = spanLimitConfig.attributeValueLengthLimit
+        },
+    )
 
     /** Null when the processor needs more than encoded batches. */
-    private val pipeline: EncodedPipeline? = EncodedPipeline.create(
-        tracingConfig.processor,
-        Signal.Traces,
-        EncodedPipeline.Settings(
-            resource = tracingConfig.resource,
-            clock = clock,
-            sdkErrorHandler = sdkErrorHandler,
-            metrics = metrics,
-            sampler = engineSampler,
-            limits = {
-                attributesPerSpan = spanLimitConfig.attributeCountLimit
-                eventsPerSpan = spanLimitConfig.eventCountLimit
-                linksPerSpan = spanLimitConfig.linkCountLimit
-                attributesPerEvent = spanLimitConfig.attributeCountPerEventLimit
-                attributesPerLink = spanLimitConfig.attributeCountPerLinkLimit
-                attributeValueLength = spanLimitConfig.attributeValueLengthLimit
-            },
-        ),
-    )
+    private val pipeline: EncodedPipeline? = EncodedPipeline.create(tracingConfig.processor, Signal.Traces, settings)
+
+    /** Null when [pipeline] is not. */
+    private val processed: ProcessedSpans? = tracingConfig.processor
+        ?.takeIf { pipeline == null }
+        ?.let { ProcessedSpans(it, settings, shutdownState) }
+
+    private val decider: SpanDecider? = when (engineSampler) {
+        null -> SpanDecisions(idGenerator, sampler, spanLimitConfig, sdkErrorHandler)
+        else -> null
+    }
 
     // Processors shut down first so that any spans still in flight finish before the sampler
     // releases its resources.
@@ -96,25 +107,8 @@ internal class TracerProviderImpl(
         }
         when {
             !tracerConfig.enabled -> noopTracer
-            pipeline != null -> pipeline.spans(key).asTracer(
-                name = key.name,
-                errors = sdkErrorHandler,
-                decider = when (engineSampler) {
-                    null -> SpanDecisions(idGenerator, sampler, spanLimitConfig, sdkErrorHandler)
-                    else -> null
-                },
-            )
-            else -> TracerImpl(
-                clock = clock,
-                processor = tracingConfig.processor,
-                scope = key,
-                resource = tracingConfig.resource,
-                spanLimitConfig = spanLimitConfig,
-                idGenerator = idGenerator,
-                shutdownState = shutdownState,
-                sampler = sampler,
-                sdkErrorHandler = tracingConfig.sdkErrorHandler,
-            )
+            pipeline != null -> pipeline.spans(key).asTracer(key.name, sdkErrorHandler, decider)
+            else -> processed?.tracer(key, decider) ?: noopTracer
         }
     }
 

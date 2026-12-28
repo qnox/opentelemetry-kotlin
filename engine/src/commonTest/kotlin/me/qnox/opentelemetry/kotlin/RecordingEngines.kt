@@ -255,9 +255,9 @@ class RecordingSpanEngine(
         calls += "${span.id} exception ${error.message}"
     }
 
-    override fun beginEvent(): AttributeSink = RecordingScope()
+    override fun beginEvent(span: SpanRecord): AttributeSink = RecordingScope()
 
-    override fun beginLink(): AttributeSink = RecordingScope()
+    override fun beginLink(span: SpanRecord): AttributeSink = RecordingScope()
 
     override fun end(scope: AttributeScope) {
         calls += "end event"
