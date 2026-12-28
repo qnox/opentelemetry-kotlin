@@ -42,7 +42,7 @@ jobs:
         with:
           cache-read-only: false
       - name: Tests and static analysis
-        run: eval ./gradlew verify -x linuxX64Test -x checkKotlinAbi "$GRADLE_FLAGS"
+        run: eval ./gradlew verify --continue -x linuxX64Test -x checkKotlinAbi "$GRADLE_FLAGS"
 
   linux-native-tests:
     runs-on: ubuntu-latest

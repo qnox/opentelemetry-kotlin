@@ -143,9 +143,13 @@ private fun coroutineScenarios(
             }
         },
         otel.exported("coroutine: read the current span") { runSuspending { check(!currentSpan().isRecording()) } },
-        otel.exported("coroutine: withLeafSpan, suspends once") { runSuspending { tracer.withLeafSpan("query") { suspendOnce() } } },
+        otel.exported("coroutine: withLeafSpan, suspends once") {
+            runSuspending { tracer.withLeafSpan("query") { suspendOnce() } }
+        },
         otel.exported("coroutine: withSpan, does not suspend") { runSuspending { tracer.withSpan("GET /items") { } } },
-        otel.exported("coroutine: withSpan, suspends once") { runSuspending { tracer.withSpan("GET /items") { suspendOnce() } } },
+        otel.exported("coroutine: withSpan, suspends once") {
+            runSuspending { tracer.withSpan("GET /items") { suspendOnce() } }
+        },
         otel.exported("coroutine: withSpan in a context with 2 elements, suspends once") {
             runInContext { tracer.withSpan("GET /items") { suspendOnce() } }
         },

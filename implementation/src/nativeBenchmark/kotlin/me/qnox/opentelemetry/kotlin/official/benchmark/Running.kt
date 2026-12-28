@@ -30,7 +30,9 @@ internal inline fun OpenTelemetrySdk.exported(
         name,
         loop { i ->
             action(i)
-            if (i and 2047 == 2047) flush(this)
+            if (i and 2047 == 2047) {
+                flush(this)
+            }
         },
         threadSafe = false,
     )

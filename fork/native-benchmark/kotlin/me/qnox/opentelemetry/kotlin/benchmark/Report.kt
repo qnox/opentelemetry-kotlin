@@ -16,13 +16,19 @@ internal fun printTimings(
     val threads = args.getOrElse(1) { "1,2,4" }.split(",").map(String::toInt)
     println((listOf("operation") + threads.map { "ns/op, $it thr" }).joinToString(" | "))
     select(args, scenarios).forEach { scenario ->
-        println(
-            (
-                listOf(scenario.name) +
-                    threads.map { if (it > 1 && !scenario.threadSafe) "-" else format(measureNanosPerOp(scenario, it)) }
-            ).joinToString(" | "),
-        )
+        val times = threads.map { timing(scenario, it) }
+        println((listOf(scenario.name) + times).joinToString(" | "))
     }
+}
+
+private fun timing(
+    scenario: Scenario,
+    threads: Int,
+): String {
+    if (threads > 1 && !scenario.threadSafe) {
+        return "-"
+    }
+    return format(measureNanosPerOp(scenario, threads))
 }
 
 /**
@@ -49,7 +55,9 @@ internal fun printAllocations(
             result.objects > limit + exportShare
         }
     exceeded.forEach { println("More objects than allowed: ${it.name}") }
-    if (exceeded.isNotEmpty() || selected.isEmpty()) exitProcess(1)
+    if (exceeded.isNotEmpty() || selected.isEmpty()) {
+        exitProcess(1)
+    }
 }
 
 private fun select(
