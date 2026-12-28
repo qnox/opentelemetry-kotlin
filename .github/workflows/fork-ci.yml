@@ -24,7 +24,46 @@ env:
     -Pkotlin.native.disableCompilerDaemon=true
 
 jobs:
+  # `verify` without its two slowest parts, which have jobs of their own
   build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: false
+      - name: Tests and static analysis
+        run: eval ./gradlew verify -x linuxX64Test -x checkKotlinAbi "$GRADLE_FLAGS"
+
+  linux-native-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: false
+      - name: Tests on Linux Native
+        run: eval ./gradlew linuxX64Test "$GRADLE_FLAGS"
+
+  public-api:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -43,8 +82,8 @@ jobs:
           cache-read-only: false
       - name: The public API is the upstream release's
         run: fork/check-api-dumps.sh
-      - name: Tests, static analysis and ABI check
-        run: eval ./gradlew verify linuxX64Test "$GRADLE_FLAGS"
+      - name: The code has that public API
+        run: eval ./gradlew checkKotlinAbi "$GRADLE_FLAGS"
       - name: The built artifacts have the ABI of the published ones
         run: |
           eval ./gradlew jvmJar compileKotlinLinuxX64 "$GRADLE_FLAGS"
