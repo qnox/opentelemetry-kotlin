@@ -73,7 +73,8 @@ val requests = otel.meterProvider.getMeter("shop").createLongCounter("requests")
 
 The OTLP exporter gets the bytes that the engine encodes. Any other `MetricExporter` gets `MetricData`. All values are
 cumulative and histograms have explicit buckets: an exporter that asks for something else gets a warning through the error
-handler.
+handler. Upstream 0.12.0 accepts `temporalityPreference` and `defaultHistogramAggregation` in `otlpHttpMetricExporter`, but
+no program could use them: its meter provider takes no exporter, and its instruments record nothing.
 
 ## Spans and logs
 
@@ -88,7 +89,8 @@ does the same itself.
 What differs from upstream when the engine encodes:
 
 - The engine counts bytes. A span or record counts as 2 KiB of the configured queue and 1 KiB of a batch.
-- It sends one request at a time. A program that sets `maxConcurrentRequests` gets a warning through the error handler.
+- Requests that are sent at the same time count as one failure when they fail together. After a failure one request tries whether the
+  server works again before the others follow.
 - A span cannot be cast to `ReadableSpan`, because its data is already encoded.
 - The metrics `otel.sdk.span.dropped`, `otel.sdk.log.dropped` and `otel.sdk.export.failed` count what is lost.
 
@@ -96,7 +98,8 @@ What differs from upstream when the engine encodes:
 
 `src/nativeBenchmark` of `engine` and `implementation` builds two programs for Linux x64 with the code in
 `fork/native-benchmark`. `./gradlew checkAllocations` counts the objects that each operation allocates and fails when
-there are more than `AllowedObjects.kt` lists. `timings` prints nanoseconds: `./gradlew
+there are more than `AllowedObjects.kt` lists. With a processor that the program wrote itself, a span needs about 85 objects
+and a log record 19, because it goes through upstream's code. `timings` prints nanoseconds: `./gradlew
 :implementation:linkTimingsReleaseExecutableLinuxX64`, then run `timings.kexe [filter] [threads]`.
 
 ## New files

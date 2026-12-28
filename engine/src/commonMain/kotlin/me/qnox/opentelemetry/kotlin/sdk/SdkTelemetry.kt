@@ -91,11 +91,11 @@ internal class SdkTelemetry(
         context.onPressure = listener
     }
 
-    override suspend fun flush() = exports.flush()
+    override suspend fun flush(): Boolean = exports.flush()
 
-    override suspend fun shutdown() {
+    override suspend fun shutdown(): Boolean {
         context.isClosed = true
-        flush()
+        return flush()
     }
 
     /** Appends an OTLP metrics request. One thread at a time may call this. */

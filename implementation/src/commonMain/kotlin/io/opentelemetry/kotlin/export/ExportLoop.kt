@@ -50,23 +50,24 @@ internal class ExportLoop(
         if (!scope.isActive) {
             return OperationResultCode.Success
         }
-        sdk.flush()
-        return exporters.map { it.forceFlush() }.combined()
+        return resultOf(sdk.flush(), exporters.map { it.forceFlush() })
     }
 
     /** Goes on in the background when the caller stops waiting, so that the exporters are always shut down. */
     override suspend fun shutdown(): OperationResultCode {
         val result = scope.async {
-            sdk.shutdown()
+            val isSent = sdk.shutdown()
             exports.cancelAndJoin()
-            exporters.map { it.shutdown() }.combined()
+            resultOf(isSent, exporters.map { it.shutdown() })
         }
         result.invokeOnCompletion { scope.cancel() }
         return result.await()
     }
 
-    private fun List<OperationResultCode>.combined(): OperationResultCode =
-        firstOrNull { it != OperationResultCode.Success } ?: OperationResultCode.Success
+    private fun resultOf(isSent: Boolean, results: List<OperationResultCode>): OperationResultCode = when {
+        isSent -> results.firstOrNull { it != OperationResultCode.Success } ?: OperationResultCode.Success
+        else -> OperationResultCode.Failure
+    }
 
     private companion object {
         val SHORTEST_PAUSE = 1.milliseconds

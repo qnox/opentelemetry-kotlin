@@ -1,4 +1,3 @@
-// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.tracing.export
 
 import io.opentelemetry.kotlin.ExperimentalApi
@@ -29,7 +28,6 @@ public fun ExportConfigDsl.otlpHttpSpanExporter(
         EXPORT_MAX_ATTEMPT_INTERVAL_MS,
         EXPORT_MAX_ATTEMPTS,
         sdkErrorHandler,
-        isConcurrencyConfigured = config.exporterSettings.isConcurrencyConfigured,
     )
 }
 

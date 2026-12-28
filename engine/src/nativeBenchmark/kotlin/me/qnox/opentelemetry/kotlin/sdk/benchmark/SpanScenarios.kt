@@ -117,14 +117,17 @@ private suspend fun suspendOnce() =
         COROUTINE_SUSPENDED
     }
 
-private object Completion : Continuation<Unit> {
+private object Completion : Continuation<Any> {
     override val context = EmptyCoroutineContext
 
-    override fun resumeWith(result: Result<Unit>) = result.getOrThrow()
+    override fun resumeWith(result: Result<Any>) {
+        result.getOrThrow()
+    }
 }
 
-private fun runSuspending(action: suspend () -> Unit) {
-    action.startCoroutineUninterceptedOrReturn(Completion)
+/** An action that returns false has failed. */
+private fun runSuspending(action: suspend () -> Any) {
+    check(action.startCoroutineUninterceptedOrReturn(Completion) != false)
     val waiting = suspended
     suspended = null
     waiting?.resume(Unit)

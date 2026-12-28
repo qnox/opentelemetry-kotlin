@@ -18,13 +18,16 @@ internal class Exports(
     private val lock = SuspendLock()
     private val signals: List<SignalExports>
 
+    /** What was lost before the last flush. */
+    private var knownLost = 0L
+
     init {
         val now = ticks.epochNanos()
         val exporters = config.exporters.toList()
         val batchBytes = config.limits.batchBytes
         val delay = config.batchDelay.inWholeNanoseconds
 
-        fun destination(exporter: Exporter) = Destination(exporter, context.losses, config.backoff, ticks)
+        fun destination(exporter: Exporter) = Destination(exporter, exporter.maxConcurrentBatches, context.losses, config.backoff, ticks)
 
         fun destinations() = exporters.map(::destination)
 
@@ -46,20 +49,35 @@ internal class Exports(
     }
 
     suspend fun export() {
-        if (lock.tryLock()) run(isFlush = false)
+        if (lock.tryLock()) run(isFlush = false) { }
     }
 
-    suspend fun flush() {
+    /** Returns whether the exporters took everything since the last flush. */
+    suspend fun flush(): Boolean {
         lock.lock()
-        run(isFlush = true)
+        return run(isFlush = true) { isEverythingSent() }
     }
 
-    private suspend fun run(isFlush: Boolean) {
+    private fun isEverythingSent(): Boolean {
+        var lost = 0L
+        var hasUnsent = false
+        for (i in signals.indices) {
+            lost += signals[i].lost
+            hasUnsent = hasUnsent || signals[i].hasUnsent
+        }
+        return (lost == knownLost && !hasUnsent).also { knownLost = lost }
+    }
+
+    private suspend inline fun <R> run(
+        isFlush: Boolean,
+        result: () -> R,
+    ): R {
         try {
             for (i in signals.indices) {
                 val now = ticks.epochNanos()
                 if (isFlush || signals[i].dueIn(now) <= 0) signals[i].export(now, isFlush)
             }
+            return result()
         } finally {
             lock.unlock()
         }

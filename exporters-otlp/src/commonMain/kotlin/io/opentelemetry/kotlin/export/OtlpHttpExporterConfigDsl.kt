@@ -1,4 +1,3 @@
-// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.export
 
 import io.ktor.client.HttpClient
@@ -34,7 +33,6 @@ internal class OtlpHttpClientConfig(
 
 internal class OtlpHttpExporterSettings(
     val maxConcurrentRequests: Int,
-    val isConcurrencyConfigured: Boolean = false,
 )
 
 /**
@@ -111,11 +109,6 @@ internal class OtlpHttpExporterConfig : OtlpHttpExporterConfigDsl {
     override var timeoutMs: Long = EXPORT_REQUEST_TIMEOUT_MS
     override var maxRequestBodyBytes: Int = DEFAULT_MAX_REQUEST_BODY_BYTES
     override var maxConcurrentRequests: Int = DEFAULT_OTLP_HTTP_MAX_CONCURRENT_REQUESTS
-        set(value) {
-            field = value
-            isConcurrencyConfigured = true
-        }
-    internal var isConcurrencyConfigured: Boolean = false
     override var httpClientEngine: HttpClientEngine? = null
     override var httpClient: HttpClient? = null
     internal var sdkOwnedEngine: HttpClientEngine? = null
@@ -203,7 +196,7 @@ internal fun buildOtlpHttpConfig(
             engine = config.httpClientEngine,
             sdkOwnedEngine = config.sdkOwnedEngine,
         ),
-        exporterSettings = OtlpHttpExporterSettings(maxConcurrentRequests, config.isConcurrencyConfigured),
+        exporterSettings = OtlpHttpExporterSettings(maxConcurrentRequests),
     )
 }
 

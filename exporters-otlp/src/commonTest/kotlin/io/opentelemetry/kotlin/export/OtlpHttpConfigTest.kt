@@ -1,4 +1,3 @@
-// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.export
 
 import io.opentelemetry.kotlin.error.FakeSdkErrorHandler
@@ -29,7 +28,6 @@ internal class OtlpHttpConfigTest {
         }
 
         assertEquals(2, config.exporterSettings.maxConcurrentRequests)
-        assertEquals(true, config.exporterSettings.isConcurrencyConfigured)
         assertEquals(0, fakeHandler.apiMisuses.size)
     }
 

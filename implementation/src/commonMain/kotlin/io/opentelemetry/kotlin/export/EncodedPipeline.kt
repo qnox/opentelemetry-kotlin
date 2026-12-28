@@ -13,7 +13,6 @@ import io.opentelemetry.kotlin.error.guardOrDefault
 import io.opentelemetry.kotlin.resource.Resource
 import kotlinx.coroutines.withTimeoutOrNull
 import me.qnox.opentelemetry.kotlin.Severity
-import me.qnox.opentelemetry.kotlin.sdk.Batch
 import me.qnox.opentelemetry.kotlin.sdk.ExportResult
 import me.qnox.opentelemetry.kotlin.sdk.Limits
 import me.qnox.opentelemetry.kotlin.sdk.Sampler
@@ -21,7 +20,6 @@ import me.qnox.opentelemetry.kotlin.sdk.Signal
 import me.qnox.opentelemetry.kotlin.sdk.TelemetrySdk
 import me.qnox.opentelemetry.kotlin.sdk.engines
 import me.qnox.opentelemetry.kotlin.spi.BatchingProcessor
-import me.qnox.opentelemetry.kotlin.spi.EncodedBatches
 import me.qnox.opentelemetry.kotlin.spi.LogEngine
 import me.qnox.opentelemetry.kotlin.spi.ScopeDescription
 import me.qnox.opentelemetry.kotlin.spi.SpanEngine
@@ -61,7 +59,13 @@ internal class EncodedPipeline private constructor(
         /** Null when [processor] needs more than encoded batches. */
         fun create(processor: TelemetryCloseable?, signal: Signal, settings: Settings): EncodedPipeline? {
             val batches = (processor as? BatchingProcessor)?.encodedBatches ?: return null
-            val exporter = EngineExporter(processor, batches.exporter::export)
+            val exporter = EngineExporter(processor, batches.exporter.maxConcurrentBatches) { batch ->
+                when (batch.signal) {
+                    signal -> withTimeoutOrNull(batches.exportTimeout) { batches.exporter.export(batch) } ?: ExportResult.Retry
+                    // Without [Settings.metrics] these count what is lost, and nobody wants them.
+                    else -> ExportResult.Sent
+                }
+            }
             val sdk = TelemetrySdk {
                 resource(settings.resource.schemaUrl) { fill(settings.resource.attributes) }
                 clock = settings.clock.guarded(settings.sdkErrorHandler)
@@ -75,19 +79,10 @@ internal class EncodedPipeline private constructor(
                 // This SDK gets no metrics, so it need not wake up for them.
                 metricInterval = NEVER
                 settings.metrics?.let(::reportLossesTo)
-                export { batch ->
-                    when (batch.signal) {
-                        signal -> exporter.exportInTime(batch, batches)
-                        // Without [Settings.metrics] these count what is lost, and nobody wants them.
-                        else -> ExportResult.Sent
-                    }
-                }
+                export(exporter)
             }
             return EncodedPipeline(sdk, ExportLoop(signal.name, sdk, listOf(exporter), settings.sdkErrorHandler))
         }
-
-        private suspend fun EngineExporter.exportInTime(batch: Batch, batches: EncodedBatches) =
-            withTimeoutOrNull(batches.exportTimeout) { export(batch) } ?: ExportResult.Retry
 
         private fun bytes(records: Int, bytesPerRecord: Int): Int =
             (records.toLong() * bytesPerRecord).coerceIn(SMALLEST_BUFFER, LARGEST_BUFFER).toInt()

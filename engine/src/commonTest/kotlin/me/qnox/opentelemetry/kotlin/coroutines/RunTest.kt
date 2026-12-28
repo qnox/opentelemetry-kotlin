@@ -39,7 +39,7 @@ class RunTest {
             onPressure = listener
         }
 
-        override suspend fun flush() = onFlush()
+        override suspend fun flush() = true.also { onFlush() }
 
         override suspend fun shutdown() = flush()
     }

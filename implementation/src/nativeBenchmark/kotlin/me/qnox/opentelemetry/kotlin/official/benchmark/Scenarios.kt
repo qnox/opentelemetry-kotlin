@@ -52,7 +52,7 @@ internal fun createScenarios(): List<Scenario> {
     val tracer = otel.tracerProvider.getTracer("benchmark")
     return counterScenarios(meter) + otherMetricScenarios(meter) + manyBlocks(meter) + logScenarios(otel) +
         spanScenarios(otel, tracer) + Scenario("span: not sampled", loop { dropping.startSpan("GET /items").end() }) +
-        contextScenarios(otel, tracer) + coroutineScenarios(otel, tracer) +
+        contextScenarios(otel, tracer) + coroutineScenarios(otel, tracer) + ownProcessorScenarios() +
         Scenario("flush: nothing recorded", loop { flush(otel) }, threadSafe = false)
 }
 

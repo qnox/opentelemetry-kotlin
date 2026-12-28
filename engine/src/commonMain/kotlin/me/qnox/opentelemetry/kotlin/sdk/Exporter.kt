@@ -10,8 +10,8 @@ public enum class Signal { Metrics, Traces, Logs }
 /** One encoded OTLP request, the first [length] of [bytes]. It is only valid during the call that receives it. */
 public class Batch internal constructor(
     public val signal: Signal,
+    internal val request: ProtobufWriter = ProtobufWriter(),
 ) {
-    internal val request = ProtobufWriter()
 
     public val bytes: ByteArray get() = request.buffer
 
@@ -36,10 +36,15 @@ public enum class ExportResult {
 }
 
 /**
- * A destination for encoded batches. It belongs to one [TelemetrySdk], which calls it for one batch at a time and
- * waits for the answer, so it must end by itself when the server does not answer. An exception counts as
- * [ExportResult.Retry].
+ * A destination for encoded batches. It belongs to one [TelemetrySdk], which waits for the answer, so it must end by
+ * itself when the server does not answer. An exception counts as [ExportResult.Retry].
  */
 public fun interface Exporter {
+    /**
+     * The number of batches of spans or log records that this exporter takes at the same time. With more than one, the
+     * SDK calls it from coroutines of their own, and a server can get the batches in another order.
+     */
+    public val maxConcurrentBatches: Int get() = 1
+
     public suspend fun export(batch: Batch): ExportResult
 }

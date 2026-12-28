@@ -28,6 +28,9 @@ import io.opentelemetry.kotlin.tracing.sampling.Sampler
 import io.opentelemetry.kotlin.tracing.sampling.SamplingResult
 import io.opentelemetry.kotlin.tracing.sampling.SamplingResult.Decision
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import me.qnox.opentelemetry.kotlin.sdk.Batch
@@ -153,6 +156,41 @@ internal class EncodedSpansTest {
         assertEquals(officialErrors.misuses(), encodedErrors.misuses())
         assertEquals(officialErrors.userCodeErrors.size, encodedErrors.userCodeErrors.size)
         return encoded.spans
+    }
+
+    /** Answers only when [maxConcurrentBatches] batches are there. */
+    private class MeetingExporter(
+        override val maxConcurrentBatches: Int,
+        private val fake: FakeSpanExporter = FakeSpanExporter(),
+    ) : SpanExporter by fake, Exporter {
+        private val arrived = MutableStateFlow(0)
+
+        override suspend fun export(batch: Batch): ExportResult {
+            arrived.update { it + 1 }
+            arrived.first { it >= maxConcurrentBatches }
+            return ExportResult.Sent
+        }
+    }
+
+    @Test
+    fun `batches are exported at the same time if the exporter allows it`() = test {
+        val sdk = createOpenTelemetry {
+            errorHandler(encodedErrors)
+            tracerProvider {
+                export { batchSpanProcessor(MeetingExporter(3), scheduleDelay = 1.hours, maxExportBatchSize = 64) }
+            }
+        }
+        val tracer = sdk.tracerProvider.getTracer("library")
+        repeat(3) {
+            tracer.startSpan("large") { setStringAttribute("text", "a".repeat(LARGER_THAN_A_BATCH)) }.end()
+        }
+        assertEquals(OperationResultCode.Success, sdk.forceFlush())
+        sdk.shutdown()
+    }
+
+    private companion object {
+        /** 64 spans count as 64 KiB. */
+        const val LARGER_THAN_A_BATCH = 70_000
     }
 
     /** Without what a span dropped first: the engine sees links before the span is full of attributes. */

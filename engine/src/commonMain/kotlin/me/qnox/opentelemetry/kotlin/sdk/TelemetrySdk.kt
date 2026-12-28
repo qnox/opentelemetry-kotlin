@@ -34,12 +34,12 @@ public interface TelemetrySdk : Telemetry {
 
     /**
      * Sends everything now, whatever the intervals, unless a server asked to wait longer. Waits for an export that is
-     * running.
+     * running. Returns whether every exporter took everything since the last flush.
      */
-    public suspend fun flush()
+    public suspend fun flush(): Boolean
 
-    /** Records nothing from now on, and sends what is left. */
-    public suspend fun shutdown()
+    /** Records nothing from now on, and sends what is left. Returns whether every exporter took it. */
+    public suspend fun shutdown(): Boolean
 }
 
 /** Builds the SDK, for example `TelemetrySdk { resource { set("service.name", "checkout") }; export(otlp) }`. */

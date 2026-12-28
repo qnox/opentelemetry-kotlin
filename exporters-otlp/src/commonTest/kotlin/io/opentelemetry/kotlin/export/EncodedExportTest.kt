@@ -11,7 +11,6 @@ import io.ktor.client.plugins.HttpTimeoutConfig.Companion.INFINITE_TIMEOUT_MS
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpStatusCode
 import io.ktor.utils.io.ByteReadChannel
-import io.opentelemetry.kotlin.error.FakeSdkErrorHandler
 import io.opentelemetry.kotlin.error.NoopSdkErrorHandler
 import io.opentelemetry.kotlin.logging.export.OtlpHttpLogRecordExporter
 import io.opentelemetry.kotlin.metrics.export.OtlpDefaultHistogramAggregation
@@ -96,42 +95,6 @@ internal class EncodedExportTest {
                 tracer("library").startSpan("span", null).end()
             }
         }
-    }
-
-    @Test
-    fun `a configured number of concurrent requests is reported once as without effect`() = runTest(dispatcher) {
-        assertEquals(
-            listOf(
-                "maxConcurrentRequests = 3 has no effect with the SDK's batch processors, which send one request at a time."
-            ),
-            warningsOfTwoBatches(maxConcurrentRequests = 3, isConfigured = true),
-        )
-        assertEquals(emptyList(), warningsOfTwoBatches(maxConcurrentRequests = 1, isConfigured = true))
-        assertEquals(emptyList(), warningsOfTwoBatches(maxConcurrentRequests = 5, isConfigured = false))
-    }
-
-    private suspend fun warningsOfTwoBatches(maxConcurrentRequests: Int, isConfigured: Boolean): List<String> {
-        val errors = FakeSdkErrorHandler()
-        OtlpHttpSpanExporter(
-            otlpClient = client(),
-            maxConcurrentRequests = maxConcurrentRequests,
-            initialDelayMs = 3,
-            maxAttemptIntervalMs = 5,
-            maxAttempts = 3,
-            sdkErrorHandler = errors,
-            coroutineContext = dispatcher,
-            isConcurrencyConfigured = isConfigured,
-        ).withShutdown { exporter ->
-            val sdk = TelemetrySdk {
-                metricInterval = 1.hours
-                export(exporter)
-            }
-            repeat(2) {
-                sdk.tracer("library").startSpan("span", null).end()
-                sdk.flush()
-            }
-        }
-        return errors.apiMisuses.map { it.message }
     }
 
     /** The response status decides what the engine does next: go on, give up or repeat the request. */

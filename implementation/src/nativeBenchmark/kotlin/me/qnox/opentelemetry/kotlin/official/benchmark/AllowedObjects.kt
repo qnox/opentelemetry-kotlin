@@ -10,7 +10,7 @@ internal const val EXPORT_SHARE = 0.35
 
 /** Objects per operation. Operations that are not listed allocate none. */
 internal val allowedObjects: Map<String, Int> =
-    attributeBlocks() + spans() + contexts() + coroutines() + ("flush: nothing recorded" to 600)
+    attributeBlocks() + spans() + contexts() + coroutines() + ownProcessor() + ("flush: nothing recorded" to 600)
 
 /**
  * The block of an official interface function is an object, because kotlinc-native cannot see that nothing keeps it
@@ -46,6 +46,13 @@ private fun contexts() = mapOf(
     "context: attach + detach, from the official root" to 6,
     // 2 spans, a context and a scope
     "context: parent made current + child" to 4,
+)
+
+/** What upstream's code allocates. These only keep it from getting worse. */
+private fun ownProcessor() = mapOf(
+    "own processor: span, start + end" to 85,
+    "own processor: span, start + 1 attribute + end" to 95,
+    "own processor: log, string body" to 19,
 )
 
 /** A coroutine that is comparable, but has no span, needs 3. */
