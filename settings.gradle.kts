@@ -106,6 +106,7 @@ include(
 include(
     ":engine",
     ":implementation-engine",
+    ":logging-appenders",
     ":testing-engine"
 )
 

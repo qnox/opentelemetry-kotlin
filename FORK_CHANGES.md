@@ -28,7 +28,7 @@ Changed source files carry a notice in their first line.
 | `build-logic/.../ModuleBehavior.kt`, `DetektConfig.kt`, `KotlinAndroidTargetConfig.kt`, `KotlinConfig.kt` | the fork's own modules: Kotlin 2.4 and their own style rules |
 | `settings.gradle.kts` | the fork's own modules |
 | `build-logic/.../PublishConfig.kt`, `BuildPlugin.kt` | the fork's group and the official capabilities |
-| `gradle.properties`, `gradle/libs.versions.toml` | version; Ktor's WinHttp engine; OTLP message classes for tests |
+| `gradle.properties`, `gradle/libs.versions.toml` | version; Ktor's WinHttp engine; OTLP message classes for tests; kotlin-logging and Logback |
 | `exporters-otlp/build.gradle.kts` | WinHttp on Windows; the engine |
 | `exporters-otlp`: `OtlpClient`, `OtlpHttp...Exporter` | also send requests that the engine encoded |
 | `implementation`: `metrics`, `MeterProviderConfigImpl`, `MetricsConfig` | metrics are recorded and exported, by the engine; upstream 0.12.0 records nothing |
@@ -59,6 +59,7 @@ They set `io.opentelemetry.kotlin.forkModule=true` in their `gradle.properties`.
 |---|---|
 | `engine` | records and exports telemetry with few allocations; its API is for `implementation-engine`, not for programs |
 | `implementation-engine` | what `implementation` uses to record into that engine, and additions to the API |
+| `logging-appenders` | sends what a program logs with kotlin-logging or Logback to OpenTelemetry |
 | `testing-engine` | reads back what a program recorded, including metrics |
 
 ## Metrics
@@ -101,6 +102,7 @@ What differs from upstream when the engine encodes:
 - The engine counts bytes. A span or record counts as 2 KiB of the configured queue and 1 KiB of a batch.
 - Requests that are sent at the same time count as one failure when they fail together. After a failure one request tries whether the
   server works again before the others follow.
+- `exception.stacktrace` of a log record has the stack frames on every platform. Upstream leaves them out on Native and JS.
 - A span cannot be cast to `ReadableSpan`, because its data is already encoded.
 - The metrics `otel.sdk.span.dropped`, `otel.sdk.log.dropped` and `otel.sdk.export.failed` count what is lost.
 
