@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 import org.gradle.api.JavaVersion
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
@@ -48,7 +49,7 @@ kotlin {
         val commonMain by getting {
             dependencies {
                 otelModules.forEach { module ->
-                    implementation("io.opentelemetry.kotlin:$module:$otelKotlinVersion")
+                    implementation("me.qnox.opentelemetry.kotlin:$module:$otelKotlinVersion")
                 }
             }
         }

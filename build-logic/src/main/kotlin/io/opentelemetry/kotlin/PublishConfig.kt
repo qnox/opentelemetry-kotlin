@@ -1,7 +1,18 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin
 
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import org.gradle.api.Project
+import org.gradle.api.publish.tasks.GenerateModuleMetadata
+import java.io.File
+
+/** Maven group of the official library, whose modules this fork rebuilds. */
+private const val OFFICIAL_GROUP = "io.opentelemetry.kotlin"
+
+/** Maven group this fork publishes under. */
+private const val FORK_GROUP = "me.qnox.opentelemetry.kotlin"
 
 fun Project.configurePublishing() {
     project.pluginManager.withPlugin("com.vanniktech.maven.publish") {
@@ -12,7 +23,7 @@ fun Project.configurePublishing() {
             if (!project.hasProperty("signing.skip")) {
                 signAllPublications()
             }
-            coordinates("io.opentelemetry.kotlin", project.name, project.version.toString())
+            coordinates(FORK_GROUP, project.name, project.version.toString())
 
             pom {
                 name.set("Opentelemetry Kotlin")
@@ -41,4 +52,38 @@ fun Project.configurePublishing() {
             }
         }
     }
+}
+
+/**
+ * Declares that each published target module provides the official module it rebuilds, so that Gradle reports a
+ * conflict instead of putting both copies in one program.
+ */
+fun Project.configureOfficialCapability() {
+    pluginManager.withPlugin("com.vanniktech.maven.publish") {
+        val libraryVariant = Regex("(.*)(Api|Runtime)Elements")
+        configurations.named { libraryVariant.matches(it) }.configureEach {
+            // each target is published as its own module, for example api-linuxx64
+            val target = libraryVariant.matchEntire(name)!!.groupValues[1].lowercase()
+            // an explicit capability replaces the implicit ones, which are therefore repeated here
+            outgoing.capability("${project.group}:${project.name}:${project.version}")
+            listOf(FORK_GROUP, OFFICIAL_GROUP).forEach { group ->
+                outgoing.capability("$group:${project.name}-$target:${project.version}")
+            }
+        }
+        tasks.withType(GenerateModuleMetadata::class.java).configureEach {
+            doLast { removeCapabilitiesOfRedirects(outputFile.get().asFile) }
+        }
+    }
+}
+
+/**
+ * The root module of a multiplatform library only points to the target modules, but Gradle repeats their capabilities
+ * on it. The root module and the target module it points to would then conflict with each other.
+ */
+@Suppress("UNCHECKED_CAST")
+private fun removeCapabilitiesOfRedirects(moduleMetadata: File) {
+    val content = JsonSlurper().parse(moduleMetadata) as Map<String, Any>
+    val variants = content["variants"] as List<MutableMap<String, Any>>
+    variants.filter { "available-at" in it }.forEach { it.remove("capabilities") }
+    moduleMetadata.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(content)) + "\n")
 }

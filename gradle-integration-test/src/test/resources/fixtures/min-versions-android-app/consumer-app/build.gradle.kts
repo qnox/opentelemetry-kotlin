@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 import org.gradle.api.JavaVersion
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
@@ -44,8 +45,8 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.opentelemetry.kotlin:api:$otelKotlinVersion")
-    implementation("io.opentelemetry.kotlin:sdk-api:$otelKotlinVersion")
-    implementation("io.opentelemetry.kotlin:implementation:$otelKotlinVersion")
-    implementation("io.opentelemetry.kotlin:exporters-core:$otelKotlinVersion")
+    implementation("me.qnox.opentelemetry.kotlin:api:$otelKotlinVersion")
+    implementation("me.qnox.opentelemetry.kotlin:sdk-api:$otelKotlinVersion")
+    implementation("me.qnox.opentelemetry.kotlin:implementation:$otelKotlinVersion")
+    implementation("me.qnox.opentelemetry.kotlin:exporters-core:$otelKotlinVersion")
 }

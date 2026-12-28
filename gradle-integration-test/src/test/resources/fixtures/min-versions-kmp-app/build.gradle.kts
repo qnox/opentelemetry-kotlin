@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
 
 plugins {
@@ -35,7 +36,7 @@ kotlin {
         val commonMain by getting {
             dependencies {
                 otelModules.forEach { module ->
-                    implementation("io.opentelemetry.kotlin:$module:$otelKotlinVersion")
+                    implementation("me.qnox.opentelemetry.kotlin:$module:$otelKotlinVersion")
                 }
             }
         }

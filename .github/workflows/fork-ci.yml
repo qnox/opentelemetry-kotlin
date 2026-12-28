@@ -1,0 +1,81 @@
+# Copyright 2026 Anton Efimchuk
+# SPDX-License-Identifier: Apache-2.0
+name: fork-ci
+
+# The fork works on branches without pull requests, so unlike ci-build this runs on every pushed branch.
+on:
+  push:
+    branches-ignore: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # the machines have less memory than gradle.properties asks for
+  GRADLE_FLAGS: >-
+    --warn --continue
+    -Dorg.gradle.jvmargs="-Xmx4g -XX:+UseParallelGC -XX:MaxMetaspaceSize=2g -Dfile.encoding=UTF-8"
+    -Pkotlin.compiler.execution.strategy=in-process
+    -Pkotlin.native.disableCompilerDaemon=true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # check-api-dumps.sh reads the upstream release commit
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: false
+      - name: The public API is the upstream release's
+        run: fork/check-api-dumps.sh
+      - name: Tests, static analysis and ABI check
+        run: eval ./gradlew verify linuxX64Test "$GRADLE_FLAGS"
+      - name: The built artifacts have the ABI of the published ones
+        run: |
+          eval ./gradlew jvmJar compileKotlinLinuxX64 "$GRADLE_FLAGS"
+          fork/check-published-abi.sh
+      - name: Official integrations work with the fork's API
+        run: fork/check-substitution.sh --warn
+
+  native-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, task: macosArm64Test }
+          - { os: windows-latest, task: mingwX64Test }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: false
+      - name: Tests
+        run: eval ./gradlew ${{ matrix.task }} "$GRADLE_FLAGS"

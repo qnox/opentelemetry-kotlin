@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin
 
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
@@ -33,5 +34,6 @@ class BuildPlugin : Plugin<Project> {
             project.configureTest()
         }
         project.configurePublishing()
+        project.configureOfficialCapability()
     }
 }
