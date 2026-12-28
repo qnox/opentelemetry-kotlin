@@ -16,8 +16,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 jvm_abi() {
-  # BuildKonfig classes hold the version, which differs on purpose
-  unzip -Z1 "$1" | grep '\.class$' | grep -v BuildKonfig | sed 's/\.class$//' | sort > "$work/classes"
+  # Only the classes of the API dump: Kotlin's internal ones are public in a jar too, and those may change.
+  sed -nE 's/^[a-z].* (class|interface) ([^ ]+) .*/\2/p' "$work/dump" | sort > "$work/classes"
   xargs -d '\n' -a "$work/classes" javap -protected -s -constants -cp "$1" | grep -v '^Compiled from'
 }
 klib_abi() { "$klib_tool" klib dump-abi "$1"; }
@@ -39,6 +39,8 @@ for dumps in */api/jvm instrumentation/*/api/jvm; do
   path=${dumps%/api/jvm}
   module=${path##*/}
   curl -sfL --retry 5 --retry-all-errors "$maven/$module-jvm/$upstream/$module-jvm-$upstream.jar" -o "$work/published.jar"
+  cat "$dumps"/*.api > "$work/dump"
+  [[ -s $work/dump ]] || continue
   compare "$module (JVM)" jvm_abi "$work/published.jar" "$root/$path/build/libs/$module-jvm-$version.jar"
   if [[ -f $path/api/$module.klib.api ]]; then
     curl -sfL --retry 5 --retry-all-errors "$maven/$module-linuxx64/$upstream/$module-linuxx64-$upstream.klib" -o "$work/published.klib"
