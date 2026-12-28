@@ -1,9 +1,11 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin
 
 import org.gradle.api.Project
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTargetWithHostTests
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTargetWithSimulatorTests
 import org.jetbrains.kotlin.gradle.plugin.mpp.TestExecutable
 import org.jetbrains.kotlin.konan.target.HostManager
@@ -22,6 +24,8 @@ fun Project.configureAppleTests(kotlin: KotlinMultiplatformExtension) {
         }
         val runnable = HostManager.hostIsMac && when (konanTarget) {
             KonanTarget.IOS_SIMULATOR_ARM64 -> true
+            KonanTarget.MACOS_ARM64 -> HostManager.host == KonanTarget.MACOS_ARM64
+            KonanTarget.MACOS_X64 -> HostManager.host == KonanTarget.MACOS_X64
             KonanTarget.TVOS_SIMULATOR_ARM64 -> tvosTestsEnabled
             else -> false
         }
@@ -33,7 +37,7 @@ fun Project.configureAppleTests(kotlin: KotlinMultiplatformExtension) {
             binaries.withType(TestExecutable::class.java).configureEach {
                 linkTaskProvider.configure { onlyIf(reason) { false } }
             }
-            if (this is KotlinNativeTargetWithSimulatorTests) {
+            if (this is KotlinNativeTargetWithSimulatorTests || this is KotlinNativeTargetWithHostTests) {
                 val testTaskName = "${targetName}Test"
                 tasks.named { it == testTaskName }.configureEach { onlyIf(reason) { false } }
             }

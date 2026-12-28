@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 plugins {
     kotlin("multiplatform")
     id("com.android.kotlin.multiplatform.library")
@@ -50,6 +51,11 @@ kotlin {
         linuxMain {
             dependencies {
                 implementation(libs.ktor.client.cio)
+            }
+        }
+        mingwMain {
+            dependencies {
+                implementation(libs.ktor.client.winhttp)
             }
         }
         linuxTest {

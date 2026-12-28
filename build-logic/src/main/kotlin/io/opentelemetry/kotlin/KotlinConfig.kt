@@ -1,7 +1,9 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin
 
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.exclude
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.KotlinCommonCompilerOptions
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
@@ -24,7 +26,7 @@ fun Project.configureKotlin(
         }
 
         sourceSets.apply {
-            applyDefaultHierarchyTemplate()
+            applyForkHierarchy()
 
             getByName("commonMain").apply {
                 dependencies {
@@ -90,6 +92,36 @@ private fun KotlinMultiplatformExtension.configureNonJvmTargets() {
 
     linuxX64()
     linuxArm64()
+
+    // added by the fork
+    macosArm64()
+    @Suppress("DEPRECATION") // still supported, but a future Kotlin release removes Intel macOS
+    macosX64()
+    mingwX64()
+}
+
+/**
+ * The default hierarchy plus two groups that the macOS and Windows targets need:
+ * `posix` for code that uses pthreads and other POSIX types, which Windows declares differently, and
+ * `uikit` for code that is specific to iOS and tvOS apps rather than to every Apple platform.
+ */
+@OptIn(ExperimentalKotlinGradlePluginApi::class)
+private fun KotlinMultiplatformExtension.applyForkHierarchy() {
+    applyDefaultHierarchyTemplate {
+        common {
+            group("native") {
+                group("posix") {
+                    group("apple") {
+                        group("uikit") {
+                            withIos()
+                            withTvos()
+                        }
+                    }
+                    group("linux")
+                }
+            }
+        }
+    }
 }
 
 fun KotlinCommonCompilerOptions.configureCompiler() {

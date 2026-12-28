@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin
 
 import org.gradle.api.Project
@@ -24,7 +25,7 @@ fun Project.configureNativeTests(kotlin: KotlinMultiplatformExtension) {
         tasks.named("linkDebugTest$capitalizedName").configure {
             dependsOn(copyResources)
         }
-        if (konanTarget.family == Family.LINUX) {
+        if (konanTarget.family == Family.LINUX || konanTarget.family == Family.MINGW) {
             tasks.withType(KotlinNativeTest::class.java).configureEach {
                 if (name == "${targetName}Test") {
                     workingDir = testDirectory.get().asFile.absolutePath
