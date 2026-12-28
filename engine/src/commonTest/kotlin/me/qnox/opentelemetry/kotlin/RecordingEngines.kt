@@ -86,6 +86,8 @@ class RecordingMetricEngine(
         return Registration { calls += "close $name" }
     }
 
+    override fun onCollect(action: (now: Long) -> Unit): Registration = Registration { }
+
     override fun isEnabled(instrument: Int): Boolean = enabled
 
     override fun begin(instrument: Int): AttributeSink? = if (enabled) RecordingScope() else null

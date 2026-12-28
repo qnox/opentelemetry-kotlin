@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.metrics
 
 import io.opentelemetry.kotlin.InstrumentationScopeInfo
@@ -7,24 +8,33 @@ import io.opentelemetry.kotlin.error.SdkErrorHandler
 import io.opentelemetry.kotlin.error.SdkErrorSeverity
 import io.opentelemetry.kotlin.error.reportError
 import io.opentelemetry.kotlin.resource.Resource
+import me.qnox.opentelemetry.kotlin.official.EngineMeter
+import me.qnox.opentelemetry.kotlin.official.asMeter
+import me.qnox.opentelemetry.kotlin.spi.InstrumentKind
+import me.qnox.opentelemetry.kotlin.spi.MetricEngine
+import me.qnox.opentelemetry.kotlin.spi.NoopTelemetryEngines
+import me.qnox.opentelemetry.kotlin.spi.ScopeDescription
 
 internal class MeterImpl(
     val instrumentationScopeInfo: InstrumentationScopeInfo,
     val resource: Resource,
     private val sdkErrorHandler: SdkErrorHandler,
+    private val engine: MetricEngine,
     internal val callbackRegistry: CallbackRegistry = CallbackRegistry(sdkErrorHandler),
-) : Meter {
+) : Meter, EngineMeter {
+    private val instruments: Meter = engine.asMeter()
+    private val observables = EngineObservables(engine, callbackRegistry)
+
+    override fun engineFor(instrument: String): MetricEngine =
+        if (isValidInstrumentName(instrument)) engine else NoopTelemetryEngines.metrics(NOOP_SCOPE)
+
     override fun createLongGauge(
         name: String,
         unit: String?,
         description: String?,
     ): LongGauge {
-        val noopMeter = obtainNoopMeterIfInvalid(name) ?: return LongGaugeImpl(
-            name,
-            unit,
-            description,
-        )
-        return noopMeter.createLongGauge(name, unit, description)
+        val meter = obtainNoopMeterIfInvalid(name) ?: instruments
+        return meter.createLongGauge(name, unit, description)
     }
 
     override fun createDoubleGauge(
@@ -32,12 +42,8 @@ internal class MeterImpl(
         unit: String?,
         description: String?,
     ): DoubleGauge {
-        val noopMeter = obtainNoopMeterIfInvalid(name) ?: return DoubleGaugeImpl(
-            name,
-            unit,
-            description,
-        )
-        return noopMeter.createDoubleGauge(name, unit, description)
+        val meter = obtainNoopMeterIfInvalid(name) ?: instruments
+        return meter.createDoubleGauge(name, unit, description)
     }
 
     override fun createDoubleUpDownCounter(
@@ -45,12 +51,8 @@ internal class MeterImpl(
         unit: String?,
         description: String?,
     ): DoubleUpDownCounter {
-        val noopMeter = obtainNoopMeterIfInvalid(name) ?: return DoubleUpDownCounterImpl(
-            name,
-            unit,
-            description,
-        )
-        return noopMeter.createDoubleUpDownCounter(name, unit, description)
+        val meter = obtainNoopMeterIfInvalid(name) ?: instruments
+        return meter.createDoubleUpDownCounter(name, unit, description)
     }
 
     override fun createLongUpDownCounter(
@@ -58,12 +60,8 @@ internal class MeterImpl(
         unit: String?,
         description: String?,
     ): LongUpDownCounter {
-        val noopMeter = obtainNoopMeterIfInvalid(name) ?: return LongUpDownCounterImpl(
-            name,
-            unit,
-            description,
-        )
-        return noopMeter.createLongUpDownCounter(name, unit, description)
+        val meter = obtainNoopMeterIfInvalid(name) ?: instruments
+        return meter.createLongUpDownCounter(name, unit, description)
     }
 
     override fun createObservableDoubleCounter(
@@ -76,7 +74,8 @@ internal class MeterImpl(
         if (noopMeter != null) {
             return noopMeter.createObservableDoubleCounter(name, unit, description, *callbacks)
         }
-        val instrument = ObservableDoubleCounterImpl(name, unit, description, callbackRegistry)
+        val instrument = ObservableDoubleCounterImpl(name, unit, description, observables)
+        observables.add(instrument, InstrumentKind.Counter, isDouble = true)
         for (callback in callbacks) {
             instrument.registerCallback(callback)
         }
@@ -93,7 +92,8 @@ internal class MeterImpl(
         if (noopMeter != null) {
             return noopMeter.createObservableLongCounter(name, unit, description, *callbacks)
         }
-        val instrument = ObservableLongCounterImpl(name, unit, description, callbackRegistry)
+        val instrument = ObservableLongCounterImpl(name, unit, description, observables)
+        observables.add(instrument, InstrumentKind.Counter, isDouble = false)
         for (callback in callbacks) {
             instrument.registerCallback(callback)
         }
@@ -110,7 +110,8 @@ internal class MeterImpl(
         if (noopMeter != null) {
             return noopMeter.createObservableLongUpDownCounter(name, unit, description, *callbacks)
         }
-        val instrument = ObservableLongUpDownCounterImpl(name, unit, description, callbackRegistry)
+        val instrument = ObservableLongUpDownCounterImpl(name, unit, description, observables)
+        observables.add(instrument, InstrumentKind.UpDownCounter, isDouble = false)
         for (callback in callbacks) {
             instrument.registerCallback(callback)
         }
@@ -127,7 +128,8 @@ internal class MeterImpl(
         if (noopMeter != null) {
             return noopMeter.createObservableDoubleUpDownCounter(name, unit, description, *callbacks)
         }
-        val instrument = ObservableDoubleUpDownCounterImpl(name, unit, description, callbackRegistry)
+        val instrument = ObservableDoubleUpDownCounterImpl(name, unit, description, observables)
+        observables.add(instrument, InstrumentKind.UpDownCounter, isDouble = true)
         for (callback in callbacks) {
             instrument.registerCallback(callback)
         }
@@ -140,8 +142,16 @@ internal class MeterImpl(
         description: String?,
         vararg callbacks: (ObservableLongMeasurement) -> Unit,
     ): ObservableLongGauge {
-        val noopMeter = obtainNoopMeterIfInvalid(name) ?: getNoopMeter()
-        return noopMeter.createObservableLongGauge(name, unit, description, *callbacks)
+        val noopMeter = obtainNoopMeterIfInvalid(name)
+        if (noopMeter != null) {
+            return noopMeter.createObservableLongGauge(name, unit, description, *callbacks)
+        }
+        val instrument = ObservableLongGaugeImpl(name, unit, description, observables)
+        observables.add(instrument, InstrumentKind.Gauge, isDouble = false)
+        for (callback in callbacks) {
+            instrument.registerCallback(callback)
+        }
+        return instrument
     }
 
     override fun createObservableDoubleGauge(
@@ -150,8 +160,16 @@ internal class MeterImpl(
         description: String?,
         vararg callbacks: (ObservableDoubleMeasurement) -> Unit,
     ): ObservableDoubleGauge {
-        val noopMeter = obtainNoopMeterIfInvalid(name) ?: getNoopMeter()
-        return noopMeter.createObservableDoubleGauge(name, unit, description, *callbacks)
+        val noopMeter = obtainNoopMeterIfInvalid(name)
+        if (noopMeter != null) {
+            return noopMeter.createObservableDoubleGauge(name, unit, description, *callbacks)
+        }
+        val instrument = ObservableDoubleGaugeImpl(name, unit, description, observables)
+        observables.add(instrument, InstrumentKind.Gauge, isDouble = true)
+        for (callback in callbacks) {
+            instrument.registerCallback(callback)
+        }
+        return instrument
     }
 
     override fun batchCallback(
@@ -159,8 +177,22 @@ internal class MeterImpl(
         vararg additionalMeasurements: ObservableMeasurement,
         callback: () -> Unit,
     ): AutoCloseable {
-        val noopMeter = getNoopMeter()
-        return noopMeter.batchCallback(measurement, *additionalMeasurements, callback = callback)
+        val measurements = listOf(measurement, *additionalMeasurements)
+        val observed = measurements.mapNotNull { (it as? SdkObservableMeasurement)?.instrument }
+            .filterTo(mutableSetOf()) { it in observables }
+        if (observed.size < measurements.toSet().size) {
+            sdkErrorHandler.reportError(
+                SdkError.ApiMisuse(
+                    api = "Meter.batchCallback",
+                    message = "Ignoring measurements of instruments that are closed, invalid or belong to another meter.",
+                    severity = SdkErrorSeverity.WARNING,
+                )
+            )
+        }
+        if (observed.isEmpty()) {
+            return getNoopMeter().batchCallback(measurement, *additionalMeasurements, callback = callback)
+        }
+        return callbackRegistry.register(observed, callback)
     }
 
     /**
@@ -200,6 +232,8 @@ internal class MeterImpl(
     }
 
     private companion object {
+        val NOOP_SCOPE = ScopeDescription("noop")
+
         /**
          * The maximum length instrument names must support, per
          * https://opentelemetry.io/docs/specs/otel/metrics/api/#instrument-name-syntax.

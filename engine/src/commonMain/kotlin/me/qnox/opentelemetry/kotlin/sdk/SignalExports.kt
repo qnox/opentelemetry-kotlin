@@ -58,6 +58,7 @@ internal class MetricExports(
     ) {
         val isDue = isFlush || collectIn(now) <= 0
         if (isDue) collected(now)
+        if (destinations.isEmpty()) return
         batch.request.clear()
         collect(batch.request)
         if (batch.length == 0) return

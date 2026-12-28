@@ -40,7 +40,12 @@ private class AttributeView(
 
 /** Runs [attributes] on this scope. What they set before they throw is kept. */
 internal fun AttributeSink.fill(attributes: AttributesMutator.() -> Unit) {
-    val known = view as? AttributeView
-    val target = known ?: AttributeView(this).also { view = it }
+    val target = attributeView()
     callUser("attributes") { target.attributes() }
+}
+
+/** The official setters of this scope. */
+internal fun AttributeSink.attributeView(): AttributesMutator {
+    val known = view as? AttributeView
+    return known ?: AttributeView(this).also { view = it }
 }

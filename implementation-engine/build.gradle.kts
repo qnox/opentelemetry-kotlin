@@ -25,6 +25,7 @@ kotlin {
             dependencies {
                 api(project(":api"))
                 api(project(":engine"))
+                api(project(":sdk-api"))
                 implementation(project(":error-handling"))
                 implementation(project(":noop"))
             }

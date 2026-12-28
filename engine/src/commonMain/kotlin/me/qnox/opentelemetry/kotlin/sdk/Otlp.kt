@@ -18,10 +18,14 @@ internal class Scope(
         name == other.name && version == other.version && schemaUrl == other.schemaUrl && attributes.sameAttributes(other.attributes)
 }
 
-/** The encoded `Resource` message of a program, which every request starts with. */
-internal fun encodeResource(attributes: AttributeBuffer): ByteArray {
+/** The encoded `Resource` message of a program and its schema URL, which every request starts with. */
+internal fun encodeResource(
+    attributes: AttributeBuffer,
+    schemaUrl: String? = null,
+): ByteArray {
     val writer = ProtobufWriter()
     writer.message(RequestFields.RESOURCE) { writer.attributes(RESOURCE_ATTRIBUTES, attributes) }
+    schemaUrl?.let { writer.string(RequestFields.SCHEMA_URL, it) }
     return writer.toByteArray()
 }
 

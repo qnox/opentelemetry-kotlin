@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 plugins {
     kotlin("multiplatform")
     id("com.android.kotlin.multiplatform.library")
@@ -7,6 +8,9 @@ plugins {
 }
 
 kotlin {
+    compilerOptions {
+        optIn.add("me.qnox.opentelemetry.kotlin.spi.TelemetryEngineApi")
+    }
     sourceSets {
         commonMain {
             dependencies {
@@ -14,6 +18,7 @@ kotlin {
                 api(project(":api-ext"))
                 api(project(":noop"))
                 api(project(":exporters-core"))
+                api(project(":implementation-engine"))
                 implementation(project(":sdk-common"))
                 implementation(project(":config"))
                 implementation(project(":context-single-slot"))
@@ -21,6 +26,7 @@ kotlin {
                 implementation(project(":config-dsl"))
                 implementation(project(":model"))
                 implementation(project(":platform-implementations"))
+                implementation(project(":platform-io"))
                 implementation(project(":semconv"))
                 implementation(libs.kotlinx.coroutines)
             }

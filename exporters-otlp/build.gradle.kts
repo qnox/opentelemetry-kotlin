@@ -22,6 +22,7 @@ kotlin {
             dependencies {
                 api(project(":sdk-api"))
                 implementation(project(":sdk-common"))
+                implementation(project(":engine"))
                 implementation(project(":exporters-protobuf"))
                 implementation(project(":exporters-json"))
                 implementation(project(":serializable-models"))

@@ -84,13 +84,13 @@ public fun Meter.createLongCounter(
     name: String,
     unit: String? = null,
     description: String? = null,
-): LongCounter = OfficialLongCounter(engine(), name, unit, description)
+): LongCounter = OfficialLongCounter(engineFor(name), name, unit, description)
 
 public fun Meter.createDoubleCounter(
     name: String,
     unit: String? = null,
     description: String? = null,
-): DoubleCounter = OfficialDoubleCounter(engine(), name, unit, description)
+): DoubleCounter = OfficialDoubleCounter(engineFor(name), name, unit, description)
 
 /** [boundaries] are the upper bounds of the buckets, in ascending order. Null takes those of the specification. */
 public fun Meter.createLongHistogram(
@@ -98,7 +98,7 @@ public fun Meter.createLongHistogram(
     unit: String? = null,
     description: String? = null,
     boundaries: DoubleArray? = null,
-): LongHistogram = OfficialLongHistogram(engine(), name, unit, description, boundaries)
+): LongHistogram = OfficialLongHistogram(engineFor(name), name, unit, description, boundaries)
 
 /** [boundaries] are the upper bounds of the buckets, in ascending order. Null takes those of the specification. */
 public fun Meter.createDoubleHistogram(
@@ -106,8 +106,8 @@ public fun Meter.createDoubleHistogram(
     unit: String? = null,
     description: String? = null,
     boundaries: DoubleArray? = null,
-): DoubleHistogram = OfficialDoubleHistogram(engine(), name, unit, description, boundaries)
+): DoubleHistogram = OfficialDoubleHistogram(engineFor(name), name, unit, description, boundaries)
 
-private fun Meter.engine(): MetricEngine = (this as? OfficialMeter)?.engine ?: noopEngine()
+private fun Meter.engineFor(instrument: String): MetricEngine = (this as? EngineMeter)?.engineFor(instrument) ?: noopEngine()
 
 private fun noopEngine(): MetricEngine = NoopTelemetryEngines.metrics(ScopeDescription("noop"))

@@ -23,8 +23,11 @@ import me.qnox.opentelemetry.kotlin.spi.InstrumentKind
 import me.qnox.opentelemetry.kotlin.spi.MetricEngine
 
 internal class OfficialMeter(
-    val engine: MetricEngine,
-) : Meter {
+    private val engine: MetricEngine,
+) : Meter,
+    EngineMeter {
+    override fun engineFor(instrument: String): MetricEngine = engine
+
     override fun createLongGauge(
         name: String,
         unit: String?,

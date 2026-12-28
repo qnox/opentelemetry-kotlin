@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.metrics
 
 import io.opentelemetry.kotlin.ExperimentalApi
@@ -43,7 +44,7 @@ internal class MeterProviderImplTest {
 
     @OptIn(ExperimentalApi::class)
     @Test
-    fun testObservableLongCounterIsNoopUntilMetricsCollectionIsImplemented() {
+    fun testObservableLongCounterIsNotCalledWithoutExporter() {
         var called = false
         val counter = impl.getMeter("test").createObservableLongCounter(
             name = "process.page.faults",
@@ -60,7 +61,7 @@ internal class MeterProviderImplTest {
 
     @OptIn(ExperimentalApi::class)
     @Test
-    fun testObservableLongUpDownCounterIsNoopUntilMetricsCollectionIsImplemented() {
+    fun testObservableLongUpDownCounterIsNotCalledWithoutExporter() {
         var called = false
         val counter = impl.getMeter("test").createObservableLongUpDownCounter(
             name = "process.memory.working_set",
@@ -77,7 +78,7 @@ internal class MeterProviderImplTest {
 
     @OptIn(ExperimentalApi::class)
     @Test
-    fun testObservableDoubleUpDownCounterIsNoopUntilMetricsCollectionIsImplemented() {
+    fun testObservableDoubleUpDownCounterIsNotCalledWithoutExporter() {
         var called = false
         val counter = impl.getMeter("test").createObservableDoubleUpDownCounter(
             name = "process.cpu.load",
@@ -94,14 +95,14 @@ internal class MeterProviderImplTest {
 
     @OptIn(ExperimentalApi::class)
     @Test
-    fun testObservableLongGaugeIsNoopUntilMetricsCollectionIsImplemented() {
+    fun testObservableLongGaugeIsNotCalledWithoutExporter() {
         var called = false
         val gauge = impl.getMeter("test").createObservableLongGauge(
             name = "queue.depth",
             callbacks = arrayOf({ called = true }),
         )
 
-        assertEquals("", gauge.name)
+        assertEquals("queue.depth", gauge.name)
         assertEquals(null, gauge.unit)
         assertEquals(null, gauge.description)
         gauge.registerCallback { called = true }.close()
@@ -111,14 +112,14 @@ internal class MeterProviderImplTest {
 
     @OptIn(ExperimentalApi::class)
     @Test
-    fun testObservableDoubleGaugeIsNoopUntilMetricsCollectionIsImplemented() {
+    fun testObservableDoubleGaugeIsNotCalledWithoutExporter() {
         var called = false
         val gauge = impl.getMeter("test").createObservableDoubleGauge(
             name = "temperature",
             callbacks = arrayOf<(ObservableDoubleMeasurement) -> Unit>({ called = true }),
         )
 
-        assertEquals("", gauge.name)
+        assertEquals("temperature", gauge.name)
         assertEquals(null, gauge.unit)
         assertEquals(null, gauge.description)
         gauge.registerCallback { called = true }.close()
@@ -128,7 +129,7 @@ internal class MeterProviderImplTest {
 
     @OptIn(ExperimentalApi::class)
     @Test
-    fun testBatchCallbackIsNoopUntilMetricsCollectionIsImplemented() {
+    fun testBatchCallbackIsNotCalledWithoutExporter() {
         val meter = impl.getMeter("test")
         val longMeasurement = meter.createObservableLongCounter("jobs").measurement
         val doubleMeasurement = meter.createObservableDoubleGauge("capacity").measurement
@@ -138,8 +139,6 @@ internal class MeterProviderImplTest {
             called = true
         }
 
-        val noopRegistration = NoopOpenTelemetry.meterProvider.getMeter("test").batchCallback(longMeasurement) {}
-        assertSame(noopRegistration, registration)
         registration.close()
         assertFalse(called)
     }

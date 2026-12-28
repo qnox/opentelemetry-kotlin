@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.export
 
 import io.opentelemetry.kotlin.error.SdkErrorHandler
@@ -54,6 +55,13 @@ internal class OtlpClient(
         OtlpEndpoint.Traces,
         telemetry::toProtobufByteArray,
         ByteArray::deserializeTraceRecordPartialSuccess
+    )
+
+    /** Sends an encoded metrics request once. */
+    suspend fun exportEncodedMetrics(request: ByteArray): OtlpResponse = exportTelemetry(
+        OtlpEndpoint.Metrics,
+        { request },
+        ByteArray::deserializeMetricPartialSuccess
     )
 
     private suspend fun exportTelemetry(

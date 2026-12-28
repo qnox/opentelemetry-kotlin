@@ -29,7 +29,9 @@ Changed source files carry a notice in their first line.
 | `settings.gradle.kts` | the fork's own modules |
 | `build-logic/.../PublishConfig.kt`, `BuildPlugin.kt` | the fork's group and the official capabilities |
 | `gradle.properties`, `gradle/libs.versions.toml` | version; Ktor's WinHttp engine; OTLP message classes for tests |
-| `exporters-otlp/build.gradle.kts` | WinHttp on Windows |
+| `exporters-otlp/build.gradle.kts` | WinHttp on Windows; the engine |
+| `exporters-otlp`: `OtlpClient`, `OtlpHttpMetricExporter` | also send requests that the engine encoded |
+| `implementation`: `metrics`, `MeterProviderConfigImpl`, `MetricsConfig` | metrics are recorded and exported, by the engine; upstream 0.12.0 records nothing |
 | `gradle-integration-test` fixtures | the fork's group |
 | `*/api/*.klib.api` | the new targets in the target lists, no other change |
 | `.github/workflows` | upstream's release, publishing, labelling and update workflows removed; `fork-ci.yml` added |
@@ -53,6 +55,22 @@ They set `io.opentelemetry.kotlin.forkModule=true` in their `gradle.properties`.
 | `engine` | records and exports telemetry with few allocations; its API is for `implementation-engine`, not for programs |
 | `implementation-engine` | the official API on that engine |
 | `testing-engine` | reads back what a program recorded, including metrics |
+
+## Metrics
+
+Upstream 0.12.0 has no option for a metric exporter and no counters or histograms. The fork adds them as extension functions
+in `me.qnox.opentelemetry.kotlin.official`, so that no signature changes:
+
+```kotlin
+val otel = createOpenTelemetry {
+    meterProvider { export(interval = 30.seconds) { otlpHttpMetricExporter() } }
+}
+val requests = otel.meterProvider.getMeter("shop").createLongCounter("requests")
+```
+
+The OTLP exporter gets the bytes that the engine encodes. Any other `MetricExporter` gets `MetricData`. All values are
+cumulative and histograms have explicit buckets: an exporter that asks for something else gets a warning through the error
+handler.
 
 ## Speed and allocations
 

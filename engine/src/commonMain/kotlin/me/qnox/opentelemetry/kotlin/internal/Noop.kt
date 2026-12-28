@@ -39,6 +39,8 @@ internal object NoopMetricEngine : MetricEngine() {
         double: (DoubleObserver.() -> Unit)?,
     ): Registration = NoopRegistration
 
+    override fun onCollect(action: (now: Long) -> Unit): Registration = NoopRegistration
+
     override fun isEnabled(instrument: Int) = false
 
     override fun begin(instrument: Int): AttributeSink? = null

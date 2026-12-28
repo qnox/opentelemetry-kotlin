@@ -28,11 +28,21 @@ internal class SdkMetricEngine(
 
     @Volatile private var observables = emptyList<Observable>()
 
+    @Volatile private var collectActions = emptyList<(Long) -> Unit>()
+
     /** Appends an export request with the state at [now]. One thread at a time may call this. */
     fun collect(
         now: Long,
         writer: ProtobufWriter,
-    ) = encoder.encode(instruments, now, writer, observables)
+    ) {
+        for (action in collectActions) action(now)
+        encoder.encode(instruments, now, writer, observables)
+    }
+
+    override fun onCollect(action: (now: Long) -> Unit): Registration {
+        lock.withLock { collectActions = collectActions + action }
+        return Registration { lock.withLock { collectActions = collectActions - action } }
+    }
 
     override fun instrument(
         kind: InstrumentKind,

@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.metrics
 
 import io.opentelemetry.kotlin.NoopOpenTelemetry
@@ -9,7 +10,6 @@ import io.opentelemetry.kotlin.error.reportError
 import io.opentelemetry.kotlin.error.sdkGuardOrDefault
 import io.opentelemetry.kotlin.error.sdkGuardOrDefaultSuspend
 import io.opentelemetry.kotlin.export.BatchTelemetryDefaults
-import io.opentelemetry.kotlin.export.CompositeTelemetryCloseable
 import io.opentelemetry.kotlin.export.MutableShutdownState
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.export.TelemetryCloseable
@@ -24,7 +24,8 @@ internal class MeterProviderImpl(
 
     private val sdkErrorHandler = metricsConfig.sdkErrorHandler
     private val shutdownState: MutableShutdownState = MutableShutdownState()
-    private val closeable: TelemetryCloseable = CompositeTelemetryCloseable(emptyList(), sdkErrorHandler)
+    private val pipeline = MetricPipeline(metricsConfig)
+    private val closeable: TelemetryCloseable = pipeline
     private val noopMeter = NoopOpenTelemetry.meterProvider.getMeter("")
 
     private val apiProvider by lazy {
@@ -33,6 +34,7 @@ internal class MeterProviderImpl(
                 instrumentationScopeInfo = key,
                 resource = metricsConfig.resource,
                 sdkErrorHandler = sdkErrorHandler,
+                engine = pipeline.engineOf(key),
             )
         }
     }

@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.metrics
 
 import io.opentelemetry.kotlin.ReentrantReadWriteLock
@@ -34,7 +35,8 @@ internal class CallbackRegistry(
 
     fun unregisterAll(instrument: SdkObservableInstrument) {
         lock.write {
-            registrations.removeAll { instrument in it.instruments }
+            registrations.forEach { it.open -= instrument }
+            registrations.removeAll { it.open.isEmpty() }
         }
     }
 
@@ -75,7 +77,10 @@ internal class CallbackRegistry(
     private class CallbackRegistration(
         val instruments: Set<SdkObservableInstrument>,
         val callback: () -> Unit,
-    )
+    ) {
+        /** A callback for several instruments runs until the last of them is closed. */
+        var open: Set<SdkObservableInstrument> = instruments
+    }
 }
 
 internal interface ObservableStorageWriter {
@@ -88,7 +93,14 @@ internal interface SdkObservableInstrument : Instrument {
     fun deactivate()
 }
 
-internal class SdkObservableLongMeasurement : ObservableLongMeasurement {
+/** Tells which instrument a measurement reports to, for callbacks that several instruments share. */
+internal interface SdkObservableMeasurement {
+    val instrument: SdkObservableInstrument
+}
+
+internal class SdkObservableLongMeasurement(
+    override val instrument: SdkObservableInstrument,
+) : ObservableLongMeasurement, SdkObservableMeasurement {
     private var activeWriter: ObservableStorageWriter? = null
     private var activeTimestamp: Long = 0L
 
@@ -112,7 +124,9 @@ internal class SdkObservableLongMeasurement : ObservableLongMeasurement {
     }
 }
 
-internal class SdkObservableDoubleMeasurement : ObservableDoubleMeasurement {
+internal class SdkObservableDoubleMeasurement(
+    override val instrument: SdkObservableInstrument,
+) : ObservableDoubleMeasurement, SdkObservableMeasurement {
     private var activeWriter: ObservableStorageWriter? = null
     private var activeTimestamp: Long = 0L
 

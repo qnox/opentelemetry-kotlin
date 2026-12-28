@@ -24,13 +24,20 @@ internal class Exports(
         val batchBytes = config.limits.batchBytes
         val delay = config.batchDelay.inWholeNanoseconds
 
-        fun destinations() = exporters.map { Destination(it, context.losses, config.backoff, ticks) }
+        fun destination(exporter: Exporter) = Destination(exporter, context.losses, config.backoff, ticks)
+
+        fun destinations() = exporters.map(::destination)
+
+        fun metrics(
+            destinations: List<Destination>,
+            interval: Duration,
+        ) = MetricExports(destinations, interval.inWholeNanoseconds, now) { telemetry.collectMetrics(it) }
         signals =
             listOf(
                 RecordExports(Signal.Traces, destinations(), delay, now, telemetry.spans, context.spanBudget, batchBytes),
                 RecordExports(Signal.Logs, destinations(), delay, now, telemetry.logs, context.logBudget, batchBytes),
-                MetricExports(destinations(), config.metricInterval.inWholeNanoseconds, now) { telemetry.collectMetrics(it) },
-            )
+                metrics(destinations(), config.metricInterval),
+            ) + config.metricReaders.map { metrics(listOf(destination(it.exporter)), it.interval) }
     }
 
     fun nextIn(): Duration {

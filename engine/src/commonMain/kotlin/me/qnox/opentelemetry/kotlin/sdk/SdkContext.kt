@@ -13,7 +13,7 @@ import kotlin.concurrent.Volatile
 internal class SdkContext(
     config: TelemetryConfig,
 ) {
-    val resource = encodeResource(config.resource)
+    val resource = encodeResource(config.resource, config.resourceSchemaUrl)
     val clock = config.clock
     val start = clock.epochNanos()
     val sampler = config.sampler

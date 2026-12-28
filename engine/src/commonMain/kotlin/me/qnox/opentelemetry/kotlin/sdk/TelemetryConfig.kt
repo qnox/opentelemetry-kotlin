@@ -13,10 +13,17 @@ import kotlin.time.Duration.Companion.seconds
 /** What a [TelemetrySdk] is built from. Changes after that have no effect. */
 public class TelemetryConfig internal constructor() {
     internal val resource = AttributeBuffer()
+    internal var resourceSchemaUrl: String? = null
+        private set
     internal val exporters = mutableListOf<Exporter>()
+    internal val metricReaders = mutableListOf<MetricReader>()
 
-    /** Adds attributes of the program that produces the telemetry. */
-    public fun resource(attributes: AttributeScope.() -> Unit) {
+    /** Adds attributes of the program that produces the telemetry. [schemaUrl] describes them. */
+    public fun resource(
+        schemaUrl: String? = null,
+        attributes: AttributeScope.() -> Unit,
+    ) {
+        schemaUrl?.let { resourceSchemaUrl = it }
         resource.attributes()
     }
 
@@ -37,6 +44,14 @@ public class TelemetryConfig internal constructor() {
         exporters += exporter
     }
 
+    /** Adds a destination for metrics only, with an interval of its own. */
+    public fun exportMetrics(
+        interval: Duration,
+        exporter: Exporter,
+    ) {
+        metricReaders += MetricReader(interval, exporter)
+    }
+
     /** The source of timestamps, for tests. */
     public var clock: Clock = Clock.System
 
@@ -44,6 +59,12 @@ public class TelemetryConfig internal constructor() {
     internal var ticks: Clock = Clock { monotonicNanos() }
     internal var backoff: Backoff = Backoff()
 }
+
+/** A destination that [TelemetryConfig.exportMetrics] added. */
+internal class MetricReader(
+    val interval: Duration,
+    val exporter: Exporter,
+)
 
 /** Bounds on the memory that recording uses. What goes beyond is counted in the SDK's own metrics. */
 public class Limits internal constructor() {

@@ -35,6 +35,12 @@ public abstract class MetricEngine {
         double: (DoubleObserver.() -> Unit)?,
     ): Registration
 
+    /**
+     * Calls [action] at the start of each collection, before the observables of this engine report. It gets the time of
+     * the collection in nanoseconds since 1970.
+     */
+    public abstract fun onCollect(action: (now: Long) -> Unit): Registration
+
     public abstract fun isEnabled(instrument: Int): Boolean
 
     /** An empty scope that the caller gives back with [end], or null when the instrument is disabled. Scopes nest. */
