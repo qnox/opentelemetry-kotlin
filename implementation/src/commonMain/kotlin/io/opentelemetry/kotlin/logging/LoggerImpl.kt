@@ -20,7 +20,6 @@ import io.opentelemetry.kotlin.error.userCode
 import io.opentelemetry.kotlin.export.ShutdownState
 import io.opentelemetry.kotlin.logging.export.LogRecordProcessor
 import io.opentelemetry.kotlin.logging.model.LogRecordModel
-import io.opentelemetry.kotlin.logging.model.ReadWriteLogRecordImpl
 import io.opentelemetry.kotlin.resource.Resource
 import io.opentelemetry.kotlin.tracing.SpanContext
 import me.qnox.opentelemetry.kotlin.official.asMutator
@@ -141,6 +140,9 @@ internal class LoggerImpl(
                     eventName = eventName,
                     sdkErrorHandler = sdkErrorHandler,
                 )
+                if (attributes != null || exception != null) {
+                    log.expectAttributes()
+                }
                 // Process user attributes first so they take precedence for attribute count limit
                 // and are not overwritten by exception-derived attributes.
                 if (attributes != null) {
@@ -155,7 +157,7 @@ internal class LoggerImpl(
                     }
                 }
                 sdkErrorHandler.guard {
-                    processor?.onEmit(ReadWriteLogRecordImpl(log), ctx)
+                    processor?.onEmit(log, ctx)
                 }
             }
         }
