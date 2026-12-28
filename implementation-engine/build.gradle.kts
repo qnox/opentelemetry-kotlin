@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import io.opentelemetry.kotlin.configureNativeBenchmark
+
 plugins {
     kotlin("multiplatform")
     id("com.android.kotlin.multiplatform.library")
@@ -47,3 +49,5 @@ kotlin {
         }
     }
 }
+
+configureNativeBenchmark("me.qnox.opentelemetry.kotlin.official.benchmark")

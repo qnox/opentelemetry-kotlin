@@ -22,6 +22,7 @@ Changed source files carry a notice in their first line.
 
 | File | Change |
 |---|---|
+| `build-logic/.../NativeBenchmark.kt` | added: builds the benchmarks |
 | `build-logic/.../KotlinConfig.kt` | targets macosArm64, macosX64 and mingwX64; source set groups `posix` and `uikit` |
 | `build-logic/.../AppleTestConfig.kt`, `NativeTestConfig.kt` | run macOS and Windows tests on those hosts |
 | `build-logic/.../ModuleBehavior.kt`, `DetektConfig.kt`, `KotlinAndroidTargetConfig.kt`, `KotlinConfig.kt` | the fork's own modules: Kotlin 2.4 and their own style rules |
@@ -52,6 +53,13 @@ They set `io.opentelemetry.kotlin.forkModule=true` in their `gradle.properties`.
 | `engine` | records and exports telemetry with few allocations; its API is for `implementation-engine`, not for programs |
 | `implementation-engine` | the official API on that engine |
 | `testing-engine` | reads back what a program recorded, including metrics |
+
+## Speed and allocations
+
+`src/nativeBenchmark` of `engine` and `implementation-engine` builds two programs for Linux x64 with the code in
+`fork/native-benchmark`. `./gradlew checkAllocations` counts the objects that each operation allocates and fails when
+there are more than `AllowedObjects.kt` lists. `timings` prints nanoseconds: `./gradlew
+:implementation-engine:linkTimingsReleaseExecutableLinuxX64`, then run `timings.kexe [filter] [threads]`.
 
 ## New files
 
