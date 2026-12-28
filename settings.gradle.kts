@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 pluginManagement {
     includeBuild("build-logic")
     repositories {
@@ -99,6 +100,13 @@ include(
     ":docs-snippets",
     ":gradle-integration-test",
     ":serializable-models"
+)
+
+// modules that exist only in the fork
+include(
+    ":engine",
+    ":implementation-engine",
+    ":testing-engine"
 )
 
 includeFromDir("instrumentation")

@@ -1,0 +1,46 @@
+/*
+ * Copyright 2026 Anton Efimchuk
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package me.qnox.opentelemetry.kotlin.official
+
+import io.opentelemetry.kotlin.attributes.AttributesMutator
+import me.qnox.opentelemetry.kotlin.spi.AttributeSink
+
+/** An engine's scope as the receiver of an official attribute block. */
+private class AttributeView(
+    private val sink: AttributeSink,
+) : StructuredAttributes {
+    override fun setStringAttribute(
+        key: String,
+        value: String,
+    ) = sink.set(key, value)
+
+    override fun setLongAttribute(
+        key: String,
+        value: Long,
+    ) = sink.set(key, value)
+
+    override fun setDoubleAttribute(
+        key: String,
+        value: Double,
+    ) = sink.set(key, value)
+
+    override fun setBooleanAttribute(
+        key: String,
+        value: Boolean,
+    ) = sink.set(key, value)
+
+    override fun setStructured(
+        key: String,
+        value: Any?,
+    ) = sink.setStructured(key, value)
+}
+
+/** Runs [attributes] on this scope. What they set before they throw is kept. */
+internal fun AttributeSink.fill(attributes: AttributesMutator.() -> Unit) {
+    val known = view as? AttributeView
+    val target = known ?: AttributeView(this).also { view = it }
+    callUser("attributes") { target.attributes() }
+}

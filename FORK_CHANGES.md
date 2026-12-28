@@ -24,8 +24,10 @@ Changed source files carry a notice in their first line.
 |---|---|
 | `build-logic/.../KotlinConfig.kt` | targets macosArm64, macosX64 and mingwX64; source set groups `posix` and `uikit` |
 | `build-logic/.../AppleTestConfig.kt`, `NativeTestConfig.kt` | run macOS and Windows tests on those hosts |
+| `build-logic/.../ModuleBehavior.kt`, `DetektConfig.kt`, `KotlinAndroidTargetConfig.kt`, `KotlinConfig.kt` | the fork's own modules: Kotlin 2.4 and their own style rules |
+| `settings.gradle.kts` | the fork's own modules |
 | `build-logic/.../PublishConfig.kt`, `BuildPlugin.kt` | the fork's group and the official capabilities |
-| `gradle.properties`, `gradle/libs.versions.toml` | version; Ktor's WinHttp engine |
+| `gradle.properties`, `gradle/libs.versions.toml` | version; Ktor's WinHttp engine; OTLP message classes for tests |
 | `exporters-otlp/build.gradle.kts` | WinHttp on Windows |
 | `gradle-integration-test` fixtures | the fork's group |
 | `*/api/*.klib.api` | the new targets in the target lists, no other change |
@@ -40,6 +42,16 @@ Moved without a change to their content:
 | `platform-implementations` `appleMain`, `appleTest`: `EnvVar` | `uikitMain`, `uikitTest` | macOS programs can read environment variables |
 | `config` `appleTest`: `PlatformEnvVarReaderTest` | `uikitTest` | same |
 | `resource-detectors` `appleMain`, `appleTest` | `uikitMain`, `uikitTest` | macOS has no UIKit |
+
+## The fork's own modules
+
+They set `io.opentelemetry.kotlin.forkModule=true` in their `gradle.properties`.
+
+| Module | Contents |
+|---|---|
+| `engine` | records and exports telemetry with few allocations; its API is for `implementation-engine`, not for programs |
+| `implementation-engine` | the official API on that engine |
+| `testing-engine` | reads back what a program recorded, including metrics |
 
 ## New files
 

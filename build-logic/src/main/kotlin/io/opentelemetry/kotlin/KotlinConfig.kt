@@ -9,16 +9,20 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 private val KOTLIN_VERSION = KotlinVersion.KOTLIN_2_0
+
+/** The fork's own modules need atomics that older standard libraries lack. Upstream's KLIBs need Kotlin 2.4 too. */
+private val FORK_KOTLIN_VERSION = KotlinVersion.KOTLIN_2_4
 private const val JDK_VERSION = 11
 
 fun Project.configureKotlin(
     kotlin: KotlinMultiplatformExtension
 ) {
+    val kotlinVersion = minKotlinVersion()
     kotlin.apply {
         jvmToolchain(JDK_VERSION)
-        compilerOptions.configureCompiler()
+        compilerOptions.configureCompiler(kotlinVersion)
         jvm {
-            compilerOptions.configureCompiler()
+            compilerOptions.configureCompiler(kotlinVersion)
         }
 
         if (!project.isJvmAndroidModule()) {
@@ -30,7 +34,7 @@ fun Project.configureKotlin(
 
             getByName("commonMain").apply {
                 dependencies {
-                    implementation("org.jetbrains.kotlin:kotlin-stdlib:${KOTLIN_VERSION.version}.0")
+                    implementation("org.jetbrains.kotlin:kotlin-stdlib:${kotlinVersion.version}.0")
                     // add dependencies here
                 }
             }
@@ -65,7 +69,7 @@ fun Project.configureKotlin(
             }
         }
         compilerOptions {
-            configureCompiler()
+            configureCompiler(kotlinVersion)
         }
     }
 }
@@ -124,9 +128,15 @@ private fun KotlinMultiplatformExtension.applyForkHierarchy() {
     }
 }
 
-fun KotlinCommonCompilerOptions.configureCompiler() {
+fun Project.minKotlinVersion(): KotlinVersion = if (isForkModule()) {
+    FORK_KOTLIN_VERSION
+} else {
+    KOTLIN_VERSION
+}
+
+fun KotlinCommonCompilerOptions.configureCompiler(kotlinVersion: KotlinVersion) {
     allWarningsAsErrors.set(true)
-    apiVersion.set(KOTLIN_VERSION)
-    languageVersion.set(KOTLIN_VERSION)
+    apiVersion.set(kotlinVersion)
+    languageVersion.set(kotlinVersion)
     freeCompilerArgs.addAll("-Xexpect-actual-classes", "-Xsuppress-version-warnings")
 }

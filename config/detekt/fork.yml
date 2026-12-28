@@ -1,0 +1,15 @@
+# Style of the modules that exist only in the fork, on top of detekt.yml.
+formatting:
+  Indentation:
+    active: false
+  ParameterListWrapping:
+    active: false
+  PropertyWrapping:
+    active: false
+  Wrapping:
+    active: false
+style:
+  BracesOnIfStatements:
+    active: false
+  BracesOnWhenStatements:
+    active: false

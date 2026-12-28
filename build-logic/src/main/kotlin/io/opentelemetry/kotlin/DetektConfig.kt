@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin
 
 import io.gitlab.arturbosch.detekt.Detekt
@@ -20,6 +21,9 @@ fun Project.configureDetekt() {
         autoCorrect = true
         parallel = true
         config.from(project.files("${project.rootDir}/config/detekt/detekt.yml")) // overwrite default behaviour here
+        if (project.isForkModule()) {
+            config.from(project.files("${project.rootDir}/config/detekt/fork.yml"))
+        }
         baseline =
             project.file("${project.projectDir}/config/detekt/baseline.xml") // suppress pre-existing issues
     }
@@ -29,6 +33,9 @@ fun Project.configureDetekt() {
     tasks.register<Detekt>("detektCommonTest") {
         source(files("src/commonTest/kotlin"))
         config.setFrom(files("$rootDir/config/detekt/detekt.yml"))
+        if (project.isForkModule()) {
+            config.from(files("$rootDir/config/detekt/fork.yml"))
+        }
         autoCorrect = true
         buildUponDefaultConfig = true
     }

@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin
 
 import org.gradle.api.Project
@@ -19,5 +20,13 @@ fun Project.containsPublicApi(): Boolean {
  */
 fun Project.isJvmAndroidModule(): Boolean {
     return findProperty("io.opentelemetry.kotlin.jvmAndroidModule")?.toString()?.toBoolean()
+        ?: false
+}
+
+/**
+ * Whether a module exists only in the fork, not upstream. Such modules set `io.opentelemetry.kotlin.forkModule=true`.
+ */
+fun Project.isForkModule(): Boolean {
+    return findProperty("io.opentelemetry.kotlin.forkModule")?.toString()?.toBoolean()
         ?: false
 }

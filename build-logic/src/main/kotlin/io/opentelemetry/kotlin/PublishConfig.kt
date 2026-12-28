@@ -59,6 +59,9 @@ fun Project.configurePublishing() {
  * conflict instead of putting both copies in one program.
  */
 fun Project.configureOfficialCapability() {
+    if (isForkModule()) {
+        return
+    }
     pluginManager.withPlugin("com.vanniktech.maven.publish") {
         val libraryVariant = Regex("(.*)(Api|Runtime)Elements")
         configurations.named { libraryVariant.matches(it) }.configureEach {
