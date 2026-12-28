@@ -25,8 +25,10 @@ internal class MeterImpl(
     private val instruments: Meter = engine.asMeter()
     private val observables = EngineObservables(engine, callbackRegistry)
 
-    override fun engineFor(instrument: String): MetricEngine =
-        if (isValidInstrumentName(instrument)) engine else NoopTelemetryEngines.metrics(NOOP_SCOPE)
+    override fun engineFor(instrument: String): MetricEngine = when {
+        isValidInstrumentName(instrument) -> engine
+        else -> NoopTelemetryEngines.metrics(NOOP_SCOPE)
+    }
 
     override fun createLongGauge(
         name: String,

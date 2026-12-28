@@ -30,8 +30,10 @@ Changed source files carry a notice in their first line.
 | `build-logic/.../PublishConfig.kt`, `BuildPlugin.kt` | the fork's group and the official capabilities |
 | `gradle.properties`, `gradle/libs.versions.toml` | version; Ktor's WinHttp engine; OTLP message classes for tests |
 | `exporters-otlp/build.gradle.kts` | WinHttp on Windows; the engine |
-| `exporters-otlp`: `OtlpClient`, `OtlpHttpMetricExporter` | also send requests that the engine encoded |
+| `exporters-otlp`: `OtlpClient`, `OtlpHttpMetricExporter`, `OtlpHttpLogRecordExporter` | also send requests that the engine encoded |
 | `implementation`: `metrics`, `MeterProviderConfigImpl`, `MetricsConfig` | metrics are recorded and exported, by the engine; upstream 0.12.0 records nothing |
+| `implementation`: `LoggerImpl`, `LoggerProviderImpl`, `OpenTelemetryImplEntrypoint` | the engine records and exports logs when it can, see "Logs" |
+| `exporters-core`: `BatchLogRecordProcessorImpl` | tells the engine its settings when the exporter takes encoded requests |
 | `gradle-integration-test` fixtures | the fork's group |
 | `*/api/*.klib.api` | the new targets in the target lists, no other change |
 | `.github/workflows` | upstream's release, publishing, labelling and update workflows removed; `fork-ci.yml` added |
@@ -71,6 +73,15 @@ val requests = otel.meterProvider.getMeter("shop").createLongCounter("requests")
 The OTLP exporter gets the bytes that the engine encodes. Any other `MetricExporter` gets `MetricData`. All values are
 cumulative and histograms have explicit buckets: an exporter that asks for something else gets a warning through the error
 handler.
+
+## Logs
+
+With `batchLogRecordProcessor(otlpHttpLogRecordExporter())` the engine encodes each record in the call that emits it, and
+the exporter sends those bytes. Any other processor or exporter gets the same records as upstream, through upstream's code.
+
+The batch settings keep their meaning, except that the engine counts bytes: a record counts as 2 KiB of the queue and
+1 KiB of a batch. It sends one request at a time, whatever `maxConcurrentRequests` says. The metrics
+`otel.sdk.log.dropped` and `otel.sdk.export.failed` count what is lost.
 
 ## Speed and allocations
 

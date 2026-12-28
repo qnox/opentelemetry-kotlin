@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.logging
 
 import io.opentelemetry.kotlin.Clock
@@ -19,17 +20,25 @@ import io.opentelemetry.kotlin.export.TelemetryCloseable
 import io.opentelemetry.kotlin.export.runWithTimeout
 import io.opentelemetry.kotlin.init.config.LoggingConfig
 import io.opentelemetry.kotlin.provider.ApiProviderImpl
+import me.qnox.opentelemetry.kotlin.sdk.TelemetrySdk
+import me.qnox.opentelemetry.kotlin.spi.BatchingProcessor
 
 internal class LoggerProviderImpl(
     private val clock: Clock,
     loggingConfig: LoggingConfig,
     private val attributeLimits: AttributeLimitsBehavior,
     private val logRecordLimits: LogRecordLimitsBehavior,
+    metrics: TelemetrySdk? = null,
 ) : LoggerProvider, TelemetryCloseable {
 
     private val sdkErrorHandler = loggingConfig.sdkErrorHandler
     private val shutdownState: MutableShutdownState = MutableShutdownState()
-    private val closeable: TelemetryCloseable = CompositeTelemetryCloseable(
+
+    /** Null when the processor needs more than encoded batches. */
+    private val pipeline: LogPipeline? = (loggingConfig.processor as? BatchingProcessor)?.encodedBatches?.let {
+        LogPipeline.create(it, loggingConfig, clock, logRecordLimits, metrics)
+    }
+    private val closeable: TelemetryCloseable = pipeline ?: CompositeTelemetryCloseable(
         loggingConfig.processor?.let { listOf(it) } ?: emptyList(),
         sdkErrorHandler,
     )
@@ -61,6 +70,7 @@ internal class LoggerProviderImpl(
                     shutdownState,
                     loggerConfig,
                     loggingConfig.sdkErrorHandler,
+                    pipeline?.engineOf(key),
                 )
             }
         }

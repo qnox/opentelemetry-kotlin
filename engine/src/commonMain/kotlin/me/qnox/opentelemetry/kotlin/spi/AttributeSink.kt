@@ -13,6 +13,11 @@ public abstract class AttributeSink : AttributeScope {
     /** Belongs to an API that wraps this scope in a type of its own: kept here, the wrapper is created only once. */
     public var view: Any? = null
 
+    /** The number of attributes that did not fit. */
+    public open val dropped: Int get() = 0
+
+    public open operator fun contains(key: String): Boolean = false
+
     /**
      * Sets a value that is a list, a map with string keys, a [ByteArray], a [String], [Boolean], [Long] or [Double],
      * or null. Lists and maps hold the same kinds of values. The value is copied.

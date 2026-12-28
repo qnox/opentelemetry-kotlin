@@ -29,19 +29,19 @@ internal class AttributeBuffer(
         private set
 
     /** Attributes that did not fit since [clear]. */
-    var dropped: Int = 0
+    override var dropped: Int = 0
         private set
     private var maxSize = Int.MAX_VALUE
-    private var maxValueLength = 0
+    private var maxValueLength = Int.MAX_VALUE
 
     fun clear() {
         size = 0
         hash = 0
         dropped = 0
-        limit(Int.MAX_VALUE, 0)
+        limit(Int.MAX_VALUE, Int.MAX_VALUE)
     }
 
-    /** Takes at most [size] attributes from now on, and cuts strings longer than [valueLength] unless it is 0. */
+    /** Takes at most [size] attributes from now on, and cuts strings longer than [valueLength]. */
     fun limit(
         size: Int,
         valueLength: Int,
@@ -69,6 +69,8 @@ internal class AttributeBuffer(
         key: String,
         value: Boolean,
     ) = add(key, AttributeKind.BOOLEAN, null, if (value) 1 else 0)
+
+    override fun contains(key: String): Boolean = indexOf(key) >= 0
 
     override fun setStructured(
         key: String,
@@ -214,10 +216,14 @@ internal object AttributeKind {
     const val STRUCTURE: Byte = 5
 }
 
-/** The first [length] characters, or one less instead of half a surrogate pair. 0 means no limit. */
-internal fun String.cutTo(length: Int): String =
-    when {
-        length == 0 || this.length <= length -> this
-        this[length - 1].isHighSurrogate() -> substring(0, length - 1)
-        else -> substring(0, length)
+/** The first [length] characters, where a surrogate pair counts as one. */
+internal fun String.cutTo(length: Int): String {
+    if (this.length <= length) return this
+    var end = 0
+    repeat(length) {
+        if (end >= this.length) return this
+        val isPair = this[end].isHighSurrogate() && end + 1 < this.length && this[end + 1].isLowSurrogate()
+        end += if (isPair) 2 else 1
     }
+    return if (end >= this.length) this else substring(0, end)
+}

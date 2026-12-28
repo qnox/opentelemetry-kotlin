@@ -16,6 +16,7 @@ import io.opentelemetry.kotlin.export.TelemetryCloseable
 import io.opentelemetry.kotlin.export.runWithTimeout
 import io.opentelemetry.kotlin.init.config.MetricsConfig
 import io.opentelemetry.kotlin.provider.ApiProviderImpl
+import me.qnox.opentelemetry.kotlin.sdk.TelemetrySdk
 
 internal class MeterProviderImpl(
     metricsConfig: MetricsConfig,
@@ -25,6 +26,9 @@ internal class MeterProviderImpl(
     private val sdkErrorHandler = metricsConfig.sdkErrorHandler
     private val shutdownState: MutableShutdownState = MutableShutdownState()
     private val pipeline = MetricPipeline(metricsConfig)
+
+    /** The SDK that the other signals report their losses to. */
+    val sdk: TelemetrySdk get() = pipeline.sdk
     private val closeable: TelemetryCloseable = pipeline
     private val noopMeter = NoopOpenTelemetry.meterProvider.getMeter("")
 

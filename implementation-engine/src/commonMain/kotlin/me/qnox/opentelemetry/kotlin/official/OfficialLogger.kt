@@ -62,7 +62,7 @@ internal class OfficialLogger(
 
     private fun contentOf(body: Any?): Any? =
         when (body) {
-            null, is String -> body
+            null, is String, is Boolean, is Long, is Double -> body
             is AnyValue -> body.content()
             else -> body.toString()
         }

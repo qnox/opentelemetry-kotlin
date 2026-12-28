@@ -33,10 +33,7 @@ internal class ProtobufReader(
     fun endOfValue(wireType: Int): Int {
         val start = position
         val next = when (wireType) {
-            VARINT -> {
-                varint()
-                position
-            }
+            VARINT -> varint().let { position }
             FIXED64 -> start + Long.SIZE_BYTES
             LENGTH_DELIMITED -> varint().toInt() + position
             FIXED32 -> start + Int.SIZE_BYTES

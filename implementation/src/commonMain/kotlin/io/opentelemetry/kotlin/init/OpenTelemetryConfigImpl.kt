@@ -70,7 +70,8 @@ internal class OpenTelemetryConfigImpl(
 
     internal val tracingConfig: TracerProviderConfigImpl = TracerProviderConfigImpl(forwardingClock, sdkErrorHandler)
     internal val loggingConfig: LoggerProviderConfigImpl = LoggerProviderConfigImpl(forwardingClock, sdkErrorHandler)
-    internal val metricsConfig: MeterProviderConfigImpl = MeterProviderConfigImpl(sdkErrorHandler, clock = forwardingClock)
+    internal val metricsConfig: MeterProviderConfigImpl =
+        MeterProviderConfigImpl(sdkErrorHandler, clock = forwardingClock)
     internal val contextConfig: ContextConfigImpl = ContextConfigImpl()
     private val globalAttributeLimits = AttributeLimitsConfigDslImpl()
     internal val resourceDetectionConfig = ResourceDetectionConfigDslImpl()

@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin
 
 import io.opentelemetry.kotlin.behavior.AttributeLimitsBehavior
@@ -66,6 +67,11 @@ public fun createOpenTelemetry(
     val loggingConfig = configFactory.generateLoggingConfig()
     val metricsConfig = configFactory.generateMetricsConfig()
 
+    val meterProvider = MeterProviderImpl(
+        metricsConfig = metricsConfig,
+        attributeLimits = behavior.attributeLimits ?: AttributeLimitsBehavior()
+    )
+
     // Claim process-wide state last, so that a failure earlier in init doesn't leave it claimed.
     val installedStorage = installContextStorage(cfg)
     val ownsErrorSink = setProcessSdkErrorHandler(cfg.sdkErrorHandler)
@@ -82,11 +88,9 @@ public fun createOpenTelemetry(
             loggingConfig = loggingConfig,
             attributeLimits = behavior.attributeLimits ?: AttributeLimitsBehavior(),
             logRecordLimits = behavior.loggerProvider?.logRecordLimits ?: LogRecordLimitsBehavior(),
+            metrics = meterProvider.sdk,
         ),
-        meterProvider = MeterProviderImpl(
-            metricsConfig = metricsConfig,
-            attributeLimits = behavior.attributeLimits ?: AttributeLimitsBehavior()
-        ),
+        meterProvider = meterProvider,
         configProvider = ConfigProviderImpl { behaviorReader.readInstrumentation(configFilePath) },
         clock = cfg.clock,
         propagator = behavior.propagator.toTextMapPropagator(cfg.sdkErrorHandler),

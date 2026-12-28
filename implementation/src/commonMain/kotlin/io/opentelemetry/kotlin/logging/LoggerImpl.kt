@@ -1,8 +1,13 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.logging
 
 import io.opentelemetry.kotlin.Clock
 import io.opentelemetry.kotlin.InstrumentationScopeInfo
+import io.opentelemetry.kotlin.ReportOnce
+import io.opentelemetry.kotlin.attributes.AnyValue
 import io.opentelemetry.kotlin.attributes.AttributesMutator
+import io.opentelemetry.kotlin.attributes.addExceptionAttributes
+import io.opentelemetry.kotlin.attributes.reportLimitDrop
 import io.opentelemetry.kotlin.attributes.setExceptionAttributes
 import io.opentelemetry.kotlin.behavior.AttributeLimitsBehavior
 import io.opentelemetry.kotlin.context.Context
@@ -18,6 +23,11 @@ import io.opentelemetry.kotlin.logging.model.LogRecordModel
 import io.opentelemetry.kotlin.logging.model.ReadWriteLogRecordImpl
 import io.opentelemetry.kotlin.resource.Resource
 import io.opentelemetry.kotlin.tracing.SpanContext
+import me.qnox.opentelemetry.kotlin.official.asMutator
+import me.qnox.opentelemetry.kotlin.official.toEngineValue
+import me.qnox.opentelemetry.kotlin.official.toSpanRecord
+import me.qnox.opentelemetry.kotlin.spi.AttributeSink
+import me.qnox.opentelemetry.kotlin.spi.LogEngine
 
 internal class LoggerImpl(
     private val clock: Clock,
@@ -28,6 +38,8 @@ internal class LoggerImpl(
     private val shutdownState: ShutdownState,
     private val loggerConfig: LoggerConfig = LoggerConfigImpl(),
     private val sdkErrorHandler: SdkErrorHandler,
+    /** Encodes the records itself, instead of the processor. */
+    private val engine: LogEngine? = null,
 ) : Logger {
 
     private val root = Context.root()
@@ -96,6 +108,22 @@ internal class LoggerImpl(
                     return@execute
                 }
 
+                if (engine != null) {
+                    emitEncoded(
+                        engine,
+                        severityNumber ?: SeverityNumber.UNKNOWN,
+                        body,
+                        spanContext,
+                        exception,
+                        attributes,
+                        severityText,
+                        eventName,
+                        timestamp,
+                        observedTimestamp,
+                    )
+                    return@execute
+                }
+
                 val log = LogRecordModel(
                     resource = resource,
                     instrumentationScopeInfo = key,
@@ -129,6 +157,77 @@ internal class LoggerImpl(
                 sdkErrorHandler.guard {
                     processor?.onEmit(ReadWriteLogRecordImpl(log), ctx)
                 }
+            }
+        }
+    }
+
+    @Suppress("LongParameterList") // an object for them would be an allocation for each record
+    private fun emitEncoded(
+        engine: LogEngine,
+        severityNumber: SeverityNumber,
+        body: Any?,
+        spanContext: SpanContext,
+        exception: Throwable?,
+        attributes: (AttributesMutator.() -> Unit)?,
+        severityText: String?,
+        eventName: String?,
+        timestamp: Long,
+        observedTimestamp: Long,
+    ) {
+        val severity = severityNumber.value
+        val scope = when {
+            attributes == null && exception == null -> null
+            else -> engine.begin(severity) ?: return
+        }
+        try {
+            if (scope != null) {
+                fill(scope, attributes, exception)
+            }
+            engine.emit(
+                severityNumber = severity,
+                body = encodable(body),
+                span = spanContext.toSpanRecord(),
+                error = null,
+                attributes = scope,
+                severityText = severityText,
+                eventName = eventName,
+                epochNanos = timestamp.orIfUnset(LogEngine.UNKNOWN),
+                observedEpochNanos = observedTimestamp.orIfUnset(LogEngine.NOW),
+            )
+        } finally {
+            if (scope != null) {
+                engine.end(scope)
+            }
+        }
+    }
+
+    private fun Long.orIfUnset(default: Long): Long = when {
+        this > 0 -> this
+        else -> default
+    }
+
+    private fun fill(scope: AttributeSink, attributes: (AttributesMutator.() -> Unit)?, exception: Throwable?) {
+        if (attributes != null) {
+            sdkErrorHandler.guard("Logger.emit attributes failed") {
+                scope.asMutator().attributes()
+            }
+        }
+        if (exception != null) {
+            sdkErrorHandler.guard("LogRecord.exception attributes failed") {
+                scope.addExceptionAttributes(exception)
+            }
+        }
+        if (scope.dropped > 0) {
+            sdkErrorHandler.reportLimitDrop(ReportOnce(), "LogRecord.setAttribute", "log record", "Attribute")
+        }
+    }
+
+    private fun encodable(body: Any?): Any? = when (body) {
+        null, is String -> body
+        else -> sdkErrorHandler.guardOrDefault(null, "LogRecord.body failed") {
+            when (val normalized = normalizeLogBody(body)) {
+                is AnyValue -> normalized.toEngineValue()
+                else -> normalized
             }
         }
     }

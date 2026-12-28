@@ -115,11 +115,11 @@ class AttributeBufferTest {
         val buffer = AttributeBuffer()
         buffer.limit(size = 2, valueLength = 3)
         buffer.set("a", "12345")
-        buffer.set("b", "12\uD83D\uDE00")
+        buffer.set("b", "12\uD83D\uDE0034")
         buffer.set("c", 1L)
         buffer.set("a", "123")
         assertEquals(2 to 1, buffer.size to buffer.dropped)
-        assertEquals(listOf("123", "12"), listOf(buffer.string(0), buffer.string(1)))
+        assertEquals(listOf("123", "12\uD83D\uDE00"), listOf(buffer.string(0), buffer.string(1)))
         buffer.clear()
         repeat(9) { buffer.set("key$it", "12345") }
         assertEquals(9 to 0, buffer.size to buffer.dropped)

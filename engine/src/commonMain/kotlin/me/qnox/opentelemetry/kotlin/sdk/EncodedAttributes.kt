@@ -72,7 +72,7 @@ internal fun ProtobufWriter.encodedAttribute(
     value: ByteArray,
 ) = longAttribute(field, key) { raw(value) }
 
-/** The content of an `AnyValue` message. Null has none. Strings are cut to [maxLength] unless it is 0. */
+/** The content of an `AnyValue` message. Null has none. Strings and byte arrays are cut to [maxLength]. */
 internal fun ProtobufWriter.anyValue(
     value: Any?,
     maxLength: Int,
@@ -83,7 +83,7 @@ internal fun ProtobufWriter.anyValue(
         is Boolean -> bool(AnyValueFields.BOOLEAN, value)
         is Long -> varint(AnyValueFields.LONG, value)
         is Double -> double(AnyValueFields.DOUBLE, value)
-        is ByteArray -> message(AnyValueFields.BYTES) { raw(value) }
+        is ByteArray -> message(AnyValueFields.BYTES) { raw(value, minOf(value.size, maxLength)) }
         is List<*> -> message(AnyValueFields.LIST) { value.forEach { message(1) { anyValue(it, maxLength) } } }
         is Map<*, *> ->
             message(AnyValueFields.MAP) {

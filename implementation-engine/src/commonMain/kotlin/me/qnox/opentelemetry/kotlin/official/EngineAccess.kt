@@ -5,12 +5,15 @@
 
 package me.qnox.opentelemetry.kotlin.official
 
+import io.opentelemetry.kotlin.attributes.AnyValue
 import io.opentelemetry.kotlin.attributes.AttributesMutator
 import io.opentelemetry.kotlin.init.ExportConfigDsl
 import io.opentelemetry.kotlin.metrics.Meter
 import io.opentelemetry.kotlin.metrics.export.MetricExporter
+import io.opentelemetry.kotlin.tracing.SpanContext
 import me.qnox.opentelemetry.kotlin.spi.AttributeSink
 import me.qnox.opentelemetry.kotlin.spi.MetricEngine
+import me.qnox.opentelemetry.kotlin.spi.SpanRecord
 import me.qnox.opentelemetry.kotlin.spi.TelemetryEngineApi
 import kotlin.time.Duration
 
@@ -30,6 +33,14 @@ public fun MetricEngine.asMeter(): Meter = OfficialMeter(this)
 /** Sets attributes of this sink with the official setters. */
 @TelemetryEngineApi
 public fun AttributeSink.asMutator(): AttributesMutator = attributeView()
+
+/** This value as [AttributeSink.setStructured] takes it. */
+@TelemetryEngineApi
+public fun AnyValue.toEngineValue(): Any? = content()
+
+/** This context as an engine reads it, or null when it is not valid. */
+@TelemetryEngineApi
+public fun SpanContext.toSpanRecord(): SpanRecord? = record()
 
 /** A meter provider's configuration that takes exporters. */
 @TelemetryEngineApi

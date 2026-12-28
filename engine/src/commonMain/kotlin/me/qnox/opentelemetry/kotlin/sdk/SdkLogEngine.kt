@@ -69,7 +69,10 @@ internal class SdkLogEngine(
                 if (span != null && span.id != 0L) {
                     LogFields.identity(writer, span.traceHigh, span.traceLow, span.id, if (span.recorded) 1 else 0)
                 }
-                if (attributes != null) writer.attributes(LogFields.ATTRIBUTES, attributes)
+                if (attributes != null) {
+                    writer.attributes(LogFields.ATTRIBUTES, attributes)
+                    if (attributes.dropped > 0) writer.varint(LogFields.DROPPED_ATTRIBUTES, attributes.dropped.toLong())
+                }
                 if (failure != null) writer.attributes(LogFields.ATTRIBUTES, failure)
             }
         queue.reportPressure()

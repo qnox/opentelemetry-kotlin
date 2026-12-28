@@ -57,6 +57,13 @@ internal class OtlpClient(
         ByteArray::deserializeTraceRecordPartialSuccess
     )
 
+    /** Sends an encoded logs request once. */
+    suspend fun exportEncodedLogs(request: ByteArray): OtlpResponse = exportTelemetry(
+        OtlpEndpoint.Logs,
+        { request },
+        ByteArray::deserializeLogRecordPartialSuccess
+    )
+
     /** Sends an encoded metrics request once. */
     suspend fun exportEncodedMetrics(request: ByteArray): OtlpResponse = exportTelemetry(
         OtlpEndpoint.Metrics,

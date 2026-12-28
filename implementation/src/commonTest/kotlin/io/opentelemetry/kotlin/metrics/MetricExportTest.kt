@@ -208,7 +208,8 @@ internal class MetricExportTest {
     @Test
     fun `a failed export is reported by a flush and counted`() = test {
         val results = ArrayDeque(listOf(OperationResultCode.Failure))
-        val failing = FakeMetricExporter(exportReturnValue = { results.removeFirstOrNull() ?: OperationResultCode.Success })
+        val failing =
+            FakeMetricExporter(exportReturnValue = { results.removeFirstOrNull() ?: OperationResultCode.Success })
         val sdk = sdk(failing)
         sdk.meterProvider.getMeter("library").createLongGauge("gauge").record(1)
         assertEquals(OperationResultCode.Failure, sdk.forceFlush())

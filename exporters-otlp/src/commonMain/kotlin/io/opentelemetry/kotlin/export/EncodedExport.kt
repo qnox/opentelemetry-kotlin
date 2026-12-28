@@ -15,8 +15,7 @@ internal fun OtlpResponse.toExportResult(batch: Batch): ExportResult = when (thi
     is OtlpResponse.Success, is OtlpResponse.PartialSuccess -> ExportResult.Sent
     is OtlpResponse.UnretryableError -> ExportResult.Rejected
     is OtlpResponse.Unknown -> ExportResult.Retry
-    is OtlpResponse.RetryableError -> {
+    is OtlpResponse.RetryableError -> ExportResult.Retry.also {
         batch.retryAfterSeconds = retryAfterMs?.milliseconds?.toLong(DurationUnit.SECONDS)?.toInt() ?: 0
-        ExportResult.Retry
     }
 }

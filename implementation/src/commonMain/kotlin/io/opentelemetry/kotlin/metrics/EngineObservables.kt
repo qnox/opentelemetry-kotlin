@@ -7,6 +7,7 @@ package io.opentelemetry.kotlin.metrics
 
 import io.opentelemetry.kotlin.ReentrantReadWriteLock
 import io.opentelemetry.kotlin.attributes.AttributesModel
+import io.opentelemetry.kotlin.attributes.fill
 import me.qnox.opentelemetry.kotlin.AttributeScope
 import me.qnox.opentelemetry.kotlin.Registration
 import me.qnox.opentelemetry.kotlin.spi.InstrumentKind
@@ -63,8 +64,14 @@ private class ConnectedObservable(
         name = instrument.name,
         unit = instrument.unit.orEmpty(),
         description = instrument.description.orEmpty(),
-        long = if (isDouble) null else { { values.forEach { observe(it.long, it.fill) } } },
-        double = if (isDouble) { { values.forEach { observe(it.double, it.fill) } } } else null,
+        long = when {
+            isDouble -> null
+            else -> { -> values.forEach { observe(it.long, it.fill) } }
+        },
+        double = when {
+            isDouble -> { -> values.forEach { observe(it.double, it.fill) } }
+            else -> null
+        },
     )
 
     override fun recordLong(value: Long, attributes: AttributesModel, timestampEpochNanos: Long) {

@@ -22,6 +22,7 @@ internal class SdkTelemetry(
 ) : TelemetrySdk,
     TelemetryEngines {
     private val context = SdkContext(config)
+    val losses: Losses get() = context.losses
     val spans = RecordSource { spanCollectors }
     val logs = RecordSource { logCollectors }
     private val exports = Exports(config, context, this)

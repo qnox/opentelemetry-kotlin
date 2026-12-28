@@ -37,6 +37,7 @@ kotlin {
                 implementation(project(":context-threadlocal"))
                 implementation(project(":integration-test"))
                 implementation(project(":serializable-models"))
+                implementation(project(":exporters-protobuf"))
                 implementation(libs.kotlinx.coroutines.test)
             }
         }

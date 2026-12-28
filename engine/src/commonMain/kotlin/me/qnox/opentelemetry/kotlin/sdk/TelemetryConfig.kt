@@ -7,6 +7,7 @@ package me.qnox.opentelemetry.kotlin.sdk
 
 import me.qnox.opentelemetry.kotlin.AttributeScope
 import me.qnox.opentelemetry.kotlin.Severity
+import me.qnox.opentelemetry.kotlin.spi.TelemetryEngineApi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -52,6 +53,15 @@ public class TelemetryConfig internal constructor() {
         metricReaders += MetricReader(interval, exporter)
     }
 
+    /** Counts what this SDK loses in the metrics of [sdk], for an SDK that exports no metrics itself. */
+    @TelemetryEngineApi
+    public fun reportLossesTo(sdk: TelemetrySdk) {
+        lossesTo = sdk as SdkTelemetry
+    }
+
+    internal var lossesTo: SdkTelemetry? = null
+        private set
+
     /** The source of timestamps, for tests. */
     public var clock: Clock = Clock.System
 
@@ -76,8 +86,8 @@ public class Limits internal constructor() {
     public var linksPerSpan: Int = 128
     public var attributesPerLogRecord: Int = 128
 
-    /** Longer string values are cut. 0 means no limit. */
-    public var attributeValueLength: Int = 0
+    /** String values with more characters are cut. */
+    public var attributeValueLength: Int = Int.MAX_VALUE
 
     /** Longer stack traces of exceptions are cut. 0 leaves them out. */
     public var stackTraceLength: Int = 16_384

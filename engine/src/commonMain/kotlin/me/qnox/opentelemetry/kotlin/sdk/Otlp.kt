@@ -169,6 +169,7 @@ internal object SpanFields {
 internal object LogFields {
     const val SEVERITY_TEXT = 3
     const val ATTRIBUTES = 6
+    const val DROPPED_ATTRIBUTES = 7
     const val EVENT_NAME = 12
 
     fun description(
@@ -182,7 +183,7 @@ internal object LogFields {
         writer.fixed64(11, observed)
         if (severity > 0) writer.varint(2, severity.toLong())
         // Strings are by far the most common, and are not cut here.
-        if (body != null) writer.message(5) { writer.anyValue(body, 0) }
+        if (body != null) writer.message(5) { writer.anyValue(body, Int.MAX_VALUE) }
     }
 
     fun identity(

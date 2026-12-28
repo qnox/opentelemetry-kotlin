@@ -112,11 +112,7 @@ private fun decodeNumber(point: ProtobufReader): PointData {
         when (field) {
             START -> start = value.fixed64()
             TIME -> time = value.fixed64()
-            AS_DOUBLE -> {
-                bits = value.fixed64()
-                isDouble = true
-            }
-            AS_LONG -> bits = value.fixed64()
+            AS_DOUBLE, AS_LONG -> bits = value.fixed64().also { isDouble = field == AS_DOUBLE }
             NUMBER_ATTRIBUTES -> value.message().attributeInto(attributes)
         }
     }
@@ -220,12 +216,14 @@ private fun AnyValue.toPublic(): Any = when (this) {
     is AnyValue.BoolValue -> value
     is AnyValue.LongValue -> value
     is AnyValue.DoubleValue -> value
-    is AnyValue.ListValue -> {
-        val plain = value.map { it.toPublic() }
-        if (plain.any { it is AnyValue || it is List<*> }) this else AttributeValue.fromPublic(plain).toAny()
-    }
+    is AnyValue.ListValue -> toPublicList() ?: this
     else -> this
 }
+
+/** Null when a list has elements that a plain list of attributes cannot have. */
+private fun AnyValue.ListValue.toPublicList(): Any? = value.map { it.toPublic() }
+    .takeUnless { list -> list.any { it is AnyValue || it is List<*> } }
+    ?.let { AttributeValue.fromPublic(it).toAny() }
 
 private class DecodedMetric(
     override val resource: Resource,

@@ -37,7 +37,7 @@ internal class SdkContext(
 
     /** Records what the SDK loses. It has no counter for its own losses, which would record forever. */
     val ownEngine = SdkMetricEngine(Scope("otel.sdk"), this, losses = null)
-    val losses = Losses(Meter(ownEngine))
+    val losses: Losses = config.lossesTo?.losses ?: Losses(Meter(ownEngine))
 
     /** An empty scratch buffer that takes at most [limit] attributes, until [release]. */
     fun acquire(limit: Int): AttributeBuffer {
