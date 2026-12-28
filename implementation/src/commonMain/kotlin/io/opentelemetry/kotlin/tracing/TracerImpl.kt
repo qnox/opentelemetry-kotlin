@@ -1,11 +1,9 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.tracing
 
 import io.opentelemetry.kotlin.Clock
 import io.opentelemetry.kotlin.InstrumentationScopeInfo
 import io.opentelemetry.kotlin.ReportOnce
-import io.opentelemetry.kotlin.attributes.EmptyAttributeContainer
-import io.opentelemetry.kotlin.attributes.copyAttributes
-import io.opentelemetry.kotlin.attributes.typedAttributesOrConvert
 import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.error.SdkError
 import io.opentelemetry.kotlin.error.SdkErrorHandler
@@ -17,24 +15,21 @@ import io.opentelemetry.kotlin.error.userCode
 import io.opentelemetry.kotlin.export.ShutdownState
 import io.opentelemetry.kotlin.factory.IdGenerator
 import io.opentelemetry.kotlin.init.config.SpanLimitConfig
-import io.opentelemetry.kotlin.propagation.utils.isValidTraceIdBytes
 import io.opentelemetry.kotlin.resource.Resource
 import io.opentelemetry.kotlin.tracing.export.SpanProcessor
-import io.opentelemetry.kotlin.tracing.model.SpanCreationCollector
 import io.opentelemetry.kotlin.tracing.model.SpanModel
 import io.opentelemetry.kotlin.tracing.sampling.AlwaysOnSampler
 import io.opentelemetry.kotlin.tracing.sampling.Sampler
-import io.opentelemetry.kotlin.tracing.sampling.SamplingResult
 
 internal class TracerImpl(
     private val clock: Clock,
     private val processor: SpanProcessor?,
-    private val idGenerator: IdGenerator,
+    idGenerator: IdGenerator,
     private val scope: InstrumentationScopeInfo,
     private val resource: Resource,
     private val spanLimitConfig: SpanLimitConfig,
     private val shutdownState: ShutdownState,
-    private val sampler: Sampler = AlwaysOnSampler,
+    sampler: Sampler = AlwaysOnSampler,
     private val sdkErrorHandler: SdkErrorHandler,
 ) : Tracer {
 
@@ -43,6 +38,7 @@ internal class TracerImpl(
     private val invalidSpanContext = SpanContext.invalid
     private val invalidSpan = Span.nonRecording(invalidSpanContext)
     private val invalidSpanType = ReportOnce()
+    private val decisions = SpanDecisions(idGenerator, sampler, spanLimitConfig, sdkErrorHandler)
 
     override fun enabled(): Boolean =
         sdkErrorHandler.sdkGuardOrDefault(false, "Tracer.enabled failed") {
@@ -86,50 +82,10 @@ internal class TracerImpl(
                 return@sdkGuardOrDefault Span.nonRecording(parentSpanContext)
             }
 
-            // only inherit parent trace ID if it matches the format
-            val parentTraceIdBytes = parentSpanContext.traceIdBytes
-            val inheritTraceId = parentSpanContext.isValid && parentTraceIdBytes.isValidTraceIdBytes()
-
-            val traceIdBytes = when {
-                inheritTraceId -> parentTraceIdBytes
-                else -> userCode { idGenerator.generateTraceIdBytes() }
-            }
-            val randomTraceId = when {
-                inheritTraceId -> parentSpanContext.traceFlags.isRandom
-                else -> userCode { idGenerator.generatesRandomTraceIds }
-            }
-            val spanIdBytes = userCode { idGenerator.generateSpanIdBytes() }
             val validSpanType = validateSpanType(spanType)
-
-            val collector = action?.let { block ->
-                SpanCreationCollector(spanLimitConfig, sdkErrorHandler).also {
-                    sdkErrorHandler.guard("SpanCreationAction failed") { block(it) }
-                }
-            }
-
-            val result = userCode {
-                sampler.shouldSample(
-                    context = ctx,
-                    traceIdBytes = traceIdBytes,
-                    name = name,
-                    spanKind = spanKind,
-                    attributes = collector?.attributes ?: EmptyAttributeContainer,
-                    links = collector?.links.orEmpty()
-                )
-            }
-
-            val decision = userCode { result.decision }
-            val sampled = decision == SamplingResult.Decision.RECORD_AND_SAMPLE
-            val spanContext = calculateSpanContext(
-                traceIdBytes = traceIdBytes,
-                spanIdBytes = spanIdBytes,
-                sampled = sampled,
-                randomTraceId = randomTraceId,
-                samplerTraceState = userCode { result.traceState },
-            )
-
-            if (decision == SamplingResult.Decision.DROP) {
-                return@sdkGuardOrDefault Span.nonRecording(spanContext, parent = parentSpanContext)
+            val decided = decisions.decide(name, ctx, parentSpanContext, spanKind, action)
+            if (!decided.isRecorded) {
+                return@sdkGuardOrDefault Span.nonRecording(decided.context, parent = parentSpanContext)
             }
 
             val spanModel = SpanModel(
@@ -145,15 +101,14 @@ internal class TracerImpl(
                 instrumentationScopeInfo = scope,
                 resource = resource,
                 parent = parentSpanContext,
-                spanContext = spanContext,
+                spanContext = decided.context,
                 spanLimitConfig = spanLimitConfig,
-                initialLinks = collector?.links.orEmpty(),
-                initialDroppedAttributesCount = collector?.droppedAttributesCount ?: 0,
-                initialDroppedLinksCount = collector?.droppedLinksCount ?: 0,
+                initialLinks = decided.links,
+                initialDroppedAttributesCount = decided.droppedAttributes,
+                initialDroppedLinksCount = decided.droppedLinks,
                 sdkErrorHandler = sdkErrorHandler
             )
-            collector?.let { spanModel.copyAttributes(it.attributes) }
-            spanModel.copyAttributes(userCode { result.attributes.typedAttributesOrConvert() })
+            decided.describeWithoutLinks(spanModel)
             sdkErrorHandler.guard {
                 processor?.takeIf(SpanProcessor::isStartRequired)
                     ?.onStart(spanModel.readWriteSpan, ctx)
@@ -188,26 +143,6 @@ internal class TracerImpl(
             )
         }
         return null
-    }
-
-    private fun calculateSpanContext(
-        traceIdBytes: ByteArray,
-        spanIdBytes: ByteArray,
-        sampled: Boolean,
-        randomTraceId: Boolean,
-        samplerTraceState: TraceState,
-    ): SpanContext {
-        // invalid IDs are replaced with all zeros
-        return SpanContext.create(traceIdBytes, spanIdBytes) {
-            isSampled = sampled
-            isRandom = randomTraceId
-            val entries = samplerTraceState.asMap()
-            if (entries.isNotEmpty()) {
-                traceState {
-                    entries.forEach { (key, value) -> put(key, value) }
-                }
-            }
-        }
     }
 
     private companion object {

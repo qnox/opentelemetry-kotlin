@@ -113,6 +113,14 @@ internal object NoopSpanEngine : SpanEngine() {
         startEpochNanos: Long,
     ) = Unit
 
+    override fun startDecided(
+        span: SpanRecord,
+        context: SpanRecord,
+        parent: SpanRecord?,
+        isRecorded: Boolean,
+        startEpochNanos: Long,
+    ) = Unit
+
     override fun startRemote(
         span: SpanRecord,
         traceparent: String?,
@@ -160,7 +168,9 @@ internal object NoopSpanEngine : SpanEngine() {
         error: Throwable,
     ) = Unit
 
-    override fun begin(): AttributeSink = NoopScope
+    override fun beginEvent(): AttributeSink = NoopScope
+
+    override fun beginLink(): AttributeSink = NoopScope
 
     override fun end(scope: AttributeScope) = Unit
 

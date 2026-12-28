@@ -9,7 +9,6 @@ import io.opentelemetry.kotlin.context.Context
 import io.opentelemetry.kotlin.context.ContextKey
 import io.opentelemetry.kotlin.context.Scope
 import io.opentelemetry.kotlin.tracing.Span
-import me.qnox.opentelemetry.kotlin.spi.SpanEngine
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
 
@@ -18,14 +17,12 @@ import kotlin.coroutines.CoroutineContext
  * with the coroutine, and what the coroutine calls at the end, so that all of them are one object.
  */
 internal class CoroutineSpan<R>(
-    engine: SpanEngine,
+    source: SpanSource,
     name: String,
     kindNumber: Int,
-    parentIsSampled: Boolean,
-    parentIsRemote: Boolean,
     parentContext: Context,
     outer: Continuation<R>,
-) : OfficialSpan(engine, name, kindNumber, parentIsSampled, parentIsRemote),
+) : OfficialSpan(source, name, kindNumber),
     Context,
     OpenTelemetryContextElement,
     Continuation<R> {

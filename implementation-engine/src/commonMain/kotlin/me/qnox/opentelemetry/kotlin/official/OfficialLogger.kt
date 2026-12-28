@@ -47,7 +47,7 @@ internal class OfficialLogger(
             engine.emit(
                 severity,
                 contentOf(body),
-                spanOf(context),
+                spanOf(context ?: Context.current()),
                 exception,
                 scope,
                 severityText,

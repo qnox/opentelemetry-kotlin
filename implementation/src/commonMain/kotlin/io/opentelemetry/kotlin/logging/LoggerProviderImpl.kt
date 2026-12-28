@@ -4,7 +4,10 @@ package io.opentelemetry.kotlin.logging
 import io.opentelemetry.kotlin.Clock
 import io.opentelemetry.kotlin.NoopOpenTelemetry
 import io.opentelemetry.kotlin.attributes.AttributesMutator
+import io.opentelemetry.kotlin.attributes.DEFAULT_ATTRIBUTE_LIMIT
+import io.opentelemetry.kotlin.attributes.DEFAULT_ATTRIBUTE_VALUE_LENGTH_LIMIT
 import io.opentelemetry.kotlin.behavior.AttributeLimitsBehavior
+import io.opentelemetry.kotlin.behavior.limitOrUnset
 import io.opentelemetry.kotlin.behavior.logging.LogRecordLimitsBehavior
 import io.opentelemetry.kotlin.error.SdkError
 import io.opentelemetry.kotlin.error.SdkErrorSeverity
@@ -14,14 +17,15 @@ import io.opentelemetry.kotlin.error.sdkGuardOrDefault
 import io.opentelemetry.kotlin.error.sdkGuardOrDefaultSuspend
 import io.opentelemetry.kotlin.export.BatchTelemetryDefaults
 import io.opentelemetry.kotlin.export.CompositeTelemetryCloseable
+import io.opentelemetry.kotlin.export.EncodedPipeline
 import io.opentelemetry.kotlin.export.MutableShutdownState
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.export.TelemetryCloseable
 import io.opentelemetry.kotlin.export.runWithTimeout
 import io.opentelemetry.kotlin.init.config.LoggingConfig
 import io.opentelemetry.kotlin.provider.ApiProviderImpl
+import me.qnox.opentelemetry.kotlin.sdk.Signal
 import me.qnox.opentelemetry.kotlin.sdk.TelemetrySdk
-import me.qnox.opentelemetry.kotlin.spi.BatchingProcessor
 
 internal class LoggerProviderImpl(
     private val clock: Clock,
@@ -35,9 +39,21 @@ internal class LoggerProviderImpl(
     private val shutdownState: MutableShutdownState = MutableShutdownState()
 
     /** Null when the processor needs more than encoded batches. */
-    private val pipeline: LogPipeline? = (loggingConfig.processor as? BatchingProcessor)?.encodedBatches?.let {
-        LogPipeline.create(it, loggingConfig, clock, logRecordLimits, metrics)
-    }
+    private val pipeline: EncodedPipeline? = EncodedPipeline.create(
+        loggingConfig.processor,
+        Signal.Logs,
+        EncodedPipeline.Settings(
+            resource = loggingConfig.resource,
+            clock = clock,
+            sdkErrorHandler = sdkErrorHandler,
+            metrics = metrics,
+            limits = {
+                attributesPerLogRecord = limitOrUnset(logRecordLimits.attributeCountLimit) ?: DEFAULT_ATTRIBUTE_LIMIT
+                attributeValueLength =
+                    limitOrUnset(logRecordLimits.attributeValueLengthLimit) ?: DEFAULT_ATTRIBUTE_VALUE_LENGTH_LIMIT
+            },
+        ),
+    )
     private val closeable: TelemetryCloseable = pipeline ?: CompositeTelemetryCloseable(
         loggingConfig.processor?.let { listOf(it) } ?: emptyList(),
         sdkErrorHandler,
@@ -70,7 +86,7 @@ internal class LoggerProviderImpl(
                     shutdownState,
                     loggerConfig,
                     loggingConfig.sdkErrorHandler,
-                    pipeline?.engineOf(key),
+                    pipeline?.logs(key),
                 )
             }
         }

@@ -6,11 +6,12 @@
 package me.qnox.opentelemetry.kotlin.official
 
 import io.opentelemetry.kotlin.attributes.AttributesMutator
+import io.opentelemetry.kotlin.error.SdkErrorHandler
 import me.qnox.opentelemetry.kotlin.spi.AttributeSink
 
 /** An engine's scope as the receiver of an official attribute block. */
-private class AttributeView(
-    private val sink: AttributeSink,
+internal class AttributeView(
+    val sink: AttributeSink,
 ) : StructuredAttributes {
     override fun setStringAttribute(
         key: String,
@@ -39,9 +40,12 @@ private class AttributeView(
 }
 
 /** Runs [attributes] on this scope. What they set before they throw is kept. */
-internal fun AttributeSink.fill(attributes: AttributesMutator.() -> Unit) {
+internal fun AttributeSink.fill(
+    attributes: AttributesMutator.() -> Unit,
+    errors: SdkErrorHandler = ProcessErrors,
+) {
     val target = attributeView()
-    callUser("attributes") { target.attributes() }
+    errors.callUser("attributes") { target.attributes() }
 }
 
 /** The official setters of this scope. */

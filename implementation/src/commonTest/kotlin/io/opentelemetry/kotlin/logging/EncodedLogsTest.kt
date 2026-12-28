@@ -110,6 +110,7 @@ internal class EncodedLogsTest {
         spanContext.traceId,
         spanContext.spanId,
         spanContext.traceFlags.isSampled,
+        spanContext.traceFlags.isRandom,
         resource.attributes,
         resource.schemaUrl,
         instrumentationScopeInfo.name,
@@ -204,6 +205,7 @@ internal class EncodedLogsTest {
         sdk.forceFlush()
         assertEquals(span.spanContext.traceId, exporter.logs.single().spanContext.traceId)
         assertEquals(span.spanContext.spanId, exporter.logs.single().spanContext.spanId)
+        assertEquals(span.spanContext.traceFlags, exporter.logs.single().spanContext.traceFlags)
         sdk.shutdown()
     }
 

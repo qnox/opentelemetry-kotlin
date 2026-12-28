@@ -67,7 +67,7 @@ class SdkSpanTest {
         assertEquals(16 to 8, root.traceId.size() to root.spanId.size())
         assertEquals(ExportedSpan.SpanKind.SPAN_KIND_INTERNAL to ExportedSpan.SpanKind.SPAN_KIND_CLIENT, root.kind to child.kind)
         assertTrue(root.startTimeUnixNano <= child.startTimeUnixNano && child.endTimeUnixNano <= root.endTimeUnixNano)
-        assertEquals(1, root.flags)
+        assertEquals(3, root.flags)
         assertEquals(emptyMap(), spans())
         assertSame(tracer, telemetry.tracer("library", "1.2"))
     }

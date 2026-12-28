@@ -82,6 +82,7 @@ public fun createOpenTelemetry(
             idGenerator = idGenerator,
             attributeLimits = behavior.attributeLimits ?: AttributeLimitsBehavior(),
             spanLimits = behavior.tracerProvider?.spanLimits ?: SpanLimitsBehavior(),
+            metrics = meterProvider.sdk,
         ),
         loggerProvider = LoggerProviderImpl(
             clock = cfg.clock,

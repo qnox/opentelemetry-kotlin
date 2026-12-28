@@ -14,7 +14,11 @@ public abstract class AttributeSink : AttributeScope {
     public var view: Any? = null
 
     /** The number of attributes that did not fit. */
-    public open val dropped: Int get() = 0
+    public open var dropped: Int
+        get() = 0
+        set(_) = Unit
+
+    public open val isEmpty: Boolean get() = true
 
     public open operator fun contains(key: String): Boolean = false
 

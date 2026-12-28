@@ -98,6 +98,9 @@ internal object AnyValueFields {
 internal object SpanFields {
     const val TRACE_STATE = 3
     const val ATTRIBUTES = 9
+    const val DROPPED_ATTRIBUTES = 10
+    const val DROPPED_EVENTS = 12
+    const val DROPPED_LINKS = 14
     const val FLAGS = 16
     const val TYPE = 17
 
@@ -135,7 +138,10 @@ internal object SpanFields {
         writer.message(11) {
             writer.fixed64(1, time)
             writer.string(2, name)
-            if (attributes != null) writer.attributes(3, attributes)
+            if (attributes != null) {
+                writer.attributes(3, attributes)
+                writer.count(4, attributes.dropped)
+            }
         }
     }
 
@@ -148,8 +154,11 @@ internal object SpanFields {
             writer.id(1, target.traceHigh, target.traceLow)
             writer.id(2, target.id)
             target.traceStateHeader?.let { writer.string(3, it) }
-            if (attributes != null) writer.attributes(4, attributes)
-            writer.fixed32(6, if (target.recorded) 1 else 0)
+            if (attributes != null) {
+                writer.attributes(4, attributes)
+                writer.count(5, attributes.dropped)
+            }
+            writer.fixed32(6, target.linkFlags())
         }
     }
 
@@ -163,6 +172,20 @@ internal object SpanFields {
             writer.varint(3, code.toLong())
         }
     }
+}
+
+/** The bits that say whether a parent is remote do the same for the target of a link. An invalid target has none. */
+private fun SpanRecord.linkFlags(): Int {
+    if (id == 0L) return flags and SpanRecord.TRACE_FLAGS
+    return flags and SpanRecord.TRACE_FLAGS or SpanRecord.HAS_PARENT or if (isRemote) SpanRecord.PARENT_IS_REMOTE else 0
+}
+
+/** Nothing for 0, as for any number in Protobuf. */
+internal fun ProtobufWriter.count(
+    field: Int,
+    value: Int,
+) {
+    if (value > 0) varint(field, value.toLong())
 }
 
 /** The parts of a `LogRecord` message. */

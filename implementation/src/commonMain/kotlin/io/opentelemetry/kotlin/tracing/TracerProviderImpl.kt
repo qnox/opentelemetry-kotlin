@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.tracing
 
 import io.opentelemetry.kotlin.Clock
@@ -12,17 +13,23 @@ import io.opentelemetry.kotlin.error.sdkGuardOrDefault
 import io.opentelemetry.kotlin.error.sdkGuardOrDefaultSuspend
 import io.opentelemetry.kotlin.export.BatchTelemetryDefaults
 import io.opentelemetry.kotlin.export.CompositeTelemetryCloseable
+import io.opentelemetry.kotlin.export.EncodedPipeline
 import io.opentelemetry.kotlin.export.MutableShutdownState
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.export.TelemetryCloseable
 import io.opentelemetry.kotlin.export.runWithTimeout
 import io.opentelemetry.kotlin.factory.IdGenerator
+import io.opentelemetry.kotlin.factory.IdGeneratorImpl
 import io.opentelemetry.kotlin.init.config.DefaultSampler
 import io.opentelemetry.kotlin.init.config.SpanLimitConfig
 import io.opentelemetry.kotlin.init.config.TracingConfig
 import io.opentelemetry.kotlin.provider.ApiProviderImpl
 import io.opentelemetry.kotlin.tracing.sampling.SamplerCloseable
 import io.opentelemetry.kotlin.tracing.sampling.guarded
+import io.opentelemetry.kotlin.tracing.sampling.toEngineSampler
+import me.qnox.opentelemetry.kotlin.official.asTracer
+import me.qnox.opentelemetry.kotlin.sdk.Signal
+import me.qnox.opentelemetry.kotlin.sdk.TelemetrySdk
 
 internal class TracerProviderImpl(
     private val clock: Clock,
@@ -30,23 +37,50 @@ internal class TracerProviderImpl(
     private val idGenerator: IdGenerator,
     private val attributeLimits: AttributeLimitsBehavior,
     spanLimits: SpanLimitsBehavior,
+    metrics: TelemetrySdk? = null,
 ) : TracerProvider, TelemetryCloseable {
 
     private val sdkErrorHandler = tracingConfig.sdkErrorHandler
     private val shutdownState: MutableShutdownState = MutableShutdownState()
-    private val sampler = sdkErrorHandler.guardOrDefault(DefaultSampler, "Failed to create sampler, using default") {
-        tracingConfig.samplerFactory()
-    }.guarded(sdkErrorHandler)
+    private val configuredSampler =
+        sdkErrorHandler.guardOrDefault(DefaultSampler, "Failed to create sampler, using default") {
+            tracingConfig.samplerFactory()
+        }
+    private val sampler = configuredSampler.guarded(sdkErrorHandler)
+    private val spanLimitConfig = SpanLimitConfig(spanLimits)
+
+    /** Null when the engine cannot make the ids or the sampling decisions. */
+    private val engineSampler = configuredSampler.toEngineSampler().takeIf { idGenerator is IdGeneratorImpl }
+
+    /** Null when the processor needs more than encoded batches. */
+    private val pipeline: EncodedPipeline? = EncodedPipeline.create(
+        tracingConfig.processor,
+        Signal.Traces,
+        EncodedPipeline.Settings(
+            resource = tracingConfig.resource,
+            clock = clock,
+            sdkErrorHandler = sdkErrorHandler,
+            metrics = metrics,
+            sampler = engineSampler,
+            limits = {
+                attributesPerSpan = spanLimitConfig.attributeCountLimit
+                eventsPerSpan = spanLimitConfig.eventCountLimit
+                linksPerSpan = spanLimitConfig.linkCountLimit
+                attributesPerEvent = spanLimitConfig.attributeCountPerEventLimit
+                attributesPerLink = spanLimitConfig.attributeCountPerLinkLimit
+                attributeValueLength = spanLimitConfig.attributeValueLengthLimit
+            },
+        ),
+    )
 
     // Processors shut down first so that any spans still in flight finish before the sampler
     // releases its resources.
     private val closeable: TelemetryCloseable = CompositeTelemetryCloseable(
-        listOfNotNull(tracingConfig.processor, SamplerCloseable(sampler)),
+        listOfNotNull(pipeline ?: tracingConfig.processor, SamplerCloseable(sampler)),
         sdkErrorHandler,
     )
     private val noopTracer = PropagatingNoopTracer(sdkErrorHandler)
     private val defaultTracerConfig = TracerConfigImpl(true)
-    private val spanLimitConfig = SpanLimitConfig(spanLimits)
 
     private val apiProvider = ApiProviderImpl<Tracer> { key ->
         if (tracingConfig.processor == null) {
@@ -60,10 +94,17 @@ internal class TracerProviderImpl(
         ) {
             tracingConfig.tracerConfigurator.tracerConfig(key)
         }
-        if (!tracerConfig.enabled) {
-            noopTracer
-        } else {
-            TracerImpl(
+        when {
+            !tracerConfig.enabled -> noopTracer
+            pipeline != null -> pipeline.spans(key).asTracer(
+                name = key.name,
+                errors = sdkErrorHandler,
+                decider = when (engineSampler) {
+                    null -> SpanDecisions(idGenerator, sampler, spanLimitConfig, sdkErrorHandler)
+                    else -> null
+                },
+            )
+            else -> TracerImpl(
                 clock = clock,
                 processor = tracingConfig.processor,
                 scope = key,

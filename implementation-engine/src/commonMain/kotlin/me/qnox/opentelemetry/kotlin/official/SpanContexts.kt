@@ -16,36 +16,42 @@ import me.qnox.opentelemetry.kotlin.spi.SpanRecord
 private const val TRACE_ID_BYTES = 16
 private const val HEX_DIGITS = 16
 
-/** The official API makes flags only as a part of a context. */
-internal val SAMPLED: TraceFlags =
-    spanContext(
-        ByteArray(TRACE_ID_BYTES) {
-            1
-        },
-        ByteArray(Long.SIZE_BYTES) { 1 },
-        true,
-        false,
-        null,
-    ).traceFlags
-internal val NOT_SAMPLED: TraceFlags = SpanContext.invalid.traceFlags
+/** All flags there are: not sampled, sampled, random, and both. The official API makes them only as a part of a context. */
+private val TRACE_FLAGS: List<TraceFlags> =
+    List(4) { flags -> spanContext(ByteArray(TRACE_ID_BYTES) { 1 }, ByteArray(Long.SIZE_BYTES) { 1 }, flags, false, null).traceFlags }
+
+internal fun traceFlagsOf(flags: Int): TraceFlags = TRACE_FLAGS[flags and TRACE_FLAGS.lastIndex]
 
 /** Null when this context is not valid. */
-internal fun SpanContext.record(): SpanRecord? {
+internal fun SpanContext.record(): SpanRecord? = if (isValid) recordOrZero() else null
+
+/** With ids of zero when this context is not valid. */
+internal fun SpanContext.recordOrZero(): SpanRecord {
     if (this is SpanRecord) return this
-    if (!isValid) return null
     val traceId = traceIdBytes
-    return RemoteSpanRecord(traceId.long(0), traceId.long(Long.SIZE_BYTES), spanIdBytes.long(0), isSampled, traceState.header())
+    val flags = traceFlags
+    val sampled = if (flags.isSampled) SpanRecord.SAMPLED else 0
+    val random = if (flags.isRandom) SpanRecord.RANDOM_TRACE_ID else 0
+    return RemoteSpanRecord(
+        traceHigh = traceId.long(0),
+        traceLow = traceId.long(Long.SIZE_BYTES),
+        id = spanIdBytes.long(0),
+        traceFlags = sampled or random,
+        traceStateHeader = traceState.header(),
+        isRemote = isRemote,
+    )
 }
 
 internal fun spanContext(
     traceId: ByteArray,
     spanId: ByteArray,
-    sampled: Boolean,
+    flags: Int,
     remote: Boolean,
     traceState: String?,
 ): SpanContext =
     SpanContext.create(traceId, spanId) {
-        isSampled = sampled
+        isSampled = flags and SpanRecord.SAMPLED != 0
+        isRandom = flags and SpanRecord.RANDOM_TRACE_ID != 0
         isRemote = remote
         if (traceState != null) traceState { entries(traceState) { key, value -> put(key, value) } }
     }
@@ -54,7 +60,7 @@ internal fun traceStateOf(header: String?): TraceState =
     if (header == null) {
         SpanContext.invalid.traceState
     } else {
-        spanContext(ByteArray(0), ByteArray(0), sampled = false, remote = false, header).traceState
+        spanContext(ByteArray(0), ByteArray(0), flags = 0, remote = false, header).traceState
     }
 
 private inline fun entries(

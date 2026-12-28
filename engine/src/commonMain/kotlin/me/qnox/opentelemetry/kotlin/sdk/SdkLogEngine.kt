@@ -67,11 +67,11 @@ internal class SdkLogEngine(
                 severityText?.let { writer.string(LogFields.SEVERITY_TEXT, it) }
                 eventName?.let { writer.string(LogFields.EVENT_NAME, it) }
                 if (span != null && span.id != 0L) {
-                    LogFields.identity(writer, span.traceHigh, span.traceLow, span.id, if (span.recorded) 1 else 0)
+                    LogFields.identity(writer, span.traceHigh, span.traceLow, span.id, span.flags and SpanRecord.TRACE_FLAGS)
                 }
                 if (attributes != null) {
                     writer.attributes(LogFields.ATTRIBUTES, attributes)
-                    if (attributes.dropped > 0) writer.varint(LogFields.DROPPED_ATTRIBUTES, attributes.dropped.toLong())
+                    writer.count(LogFields.DROPPED_ATTRIBUTES, attributes.dropped)
                 }
                 if (failure != null) writer.attributes(LogFields.ATTRIBUTES, failure)
             }

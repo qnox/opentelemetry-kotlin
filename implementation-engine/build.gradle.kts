@@ -26,7 +26,7 @@ kotlin {
                 api(project(":api"))
                 api(project(":engine"))
                 api(project(":sdk-api"))
-                implementation(project(":error-handling"))
+                api(project(":error-handling"))
                 implementation(project(":noop"))
             }
         }

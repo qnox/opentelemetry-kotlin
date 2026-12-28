@@ -30,7 +30,6 @@ internal class AttributeBuffer(
 
     /** Attributes that did not fit since [clear]. */
     override var dropped: Int = 0
-        private set
     private var maxSize = Int.MAX_VALUE
     private var maxValueLength = Int.MAX_VALUE
 
@@ -69,6 +68,8 @@ internal class AttributeBuffer(
         key: String,
         value: Boolean,
     ) = add(key, AttributeKind.BOOLEAN, null, if (value) 1 else 0)
+
+    override val isEmpty: Boolean get() = size == 0
 
     override fun contains(key: String): Boolean = indexOf(key) >= 0
 

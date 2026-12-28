@@ -1,3 +1,4 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.tracing.sampling
 
 import io.opentelemetry.kotlin.attributes.AttributeContainer
@@ -14,6 +15,15 @@ internal class ParentBasedSampler(
     private val localParentSampled: Sampler,
     private val localParentNotSampled: Sampler,
 ) : Sampler {
+
+    /** The root sampler if the others follow the parent, as they do by default. */
+    val rootOfDefaultRules: Sampler?
+        get() = root.takeIf {
+            remoteParentSampled === AlwaysOnSampler &&
+                remoteParentNotSampled === AlwaysOffSampler &&
+                localParentSampled === AlwaysOnSampler &&
+                localParentNotSampled === AlwaysOffSampler
+        }
 
     override val description: String
         get() =

@@ -180,6 +180,14 @@ class RecordingSpanEngine(
         if (sampled) recording(span, 10)
     }
 
+    override fun startDecided(
+        span: SpanRecord,
+        context: SpanRecord,
+        parent: SpanRecord?,
+        isRecorded: Boolean,
+        startEpochNanos: Long,
+    ) = start(span, parent, startEpochNanos)
+
     override fun startRemote(
         span: SpanRecord,
         traceparent: String?,
@@ -247,7 +255,9 @@ class RecordingSpanEngine(
         calls += "${span.id} exception ${error.message}"
     }
 
-    override fun begin(): AttributeSink = RecordingScope()
+    override fun beginEvent(): AttributeSink = RecordingScope()
+
+    override fun beginLink(): AttributeSink = RecordingScope()
 
     override fun end(scope: AttributeScope) {
         calls += "end event"

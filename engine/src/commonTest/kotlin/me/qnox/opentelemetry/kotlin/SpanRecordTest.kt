@@ -20,10 +20,10 @@ import kotlin.test.assertTrue
 class SpanRecordTest {
     @Test
     fun `a remote span carries its identity and takes no data`() {
-        val remote = RemoteSpanRecord(1, 2, 3, sampled = true, "a=b")
+        val remote = RemoteSpanRecord(1, 2, 3, SpanRecord.SAMPLED, "a=b")
         remote.status(SpanRecord.ERROR, "ignored")
         assertEquals(listOf<Any?>(1L, 2L, 3L, "a=b"), listOf(remote.traceHigh, remote.traceLow, remote.id, remote.traceStateHeader))
-        assertTrue(remote.recorded)
+        assertTrue(remote.sampled && remote.isRemote)
         assertFalse(remote.active)
         assertNull(remote.statusMessage)
     }

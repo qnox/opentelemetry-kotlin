@@ -21,6 +21,8 @@ internal class SdkContext(
     val seriesPerInstrument = config.limits.seriesPerInstrument
     val attributesPerMeasurement = config.limits.attributesPerMeasurement
     val attributesPerSpan = config.limits.attributesPerSpan
+    val attributesPerEvent = config.limits.attributesPerEvent
+    val attributesPerLink = config.limits.attributesPerLink
     val eventsPerSpan = config.limits.eventsPerSpan
     val linksPerSpan = config.limits.linksPerSpan
     val attributesPerLogRecord = config.limits.attributesPerLogRecord

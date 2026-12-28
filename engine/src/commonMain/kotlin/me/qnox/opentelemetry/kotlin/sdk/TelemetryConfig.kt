@@ -84,6 +84,8 @@ public class Limits internal constructor() {
     public var attributesPerSpan: Int = 128
     public var eventsPerSpan: Int = 128
     public var linksPerSpan: Int = 128
+    public var attributesPerEvent: Int = 128
+    public var attributesPerLink: Int = 128
     public var attributesPerLogRecord: Int = 128
 
     /** String values with more characters are cut. */

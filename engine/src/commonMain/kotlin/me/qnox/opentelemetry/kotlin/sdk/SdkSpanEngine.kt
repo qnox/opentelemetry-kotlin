@@ -33,9 +33,8 @@ internal class SdkSpanEngine(
         if (parent == null || parent.id == 0L) {
             startRoot(span, startEpochNanos)
         } else {
-            started(span, parent.traceHigh, parent.traceLow, threadState().ids.next(), parent.id)
+            startChild(span, parent.traceHigh, parent.traceLow, parent.id, parent.flags, parent.isRemote, startEpochNanos)
             traceState(span, parent.traceStateHeader)
-            startRecording(span, context.sampler.samplesChild(parent.recorded, span.traceLow), startEpochNanos)
         }
     }
 
@@ -45,9 +44,23 @@ internal class SdkSpanEngine(
         tracestate: String?,
     ) {
         val parent = traceparent?.let(TraceContext::parse) ?: return startRoot(span)
-        started(span, parent.traceIdHigh, parent.traceIdLow, threadState().ids.next(), parent.spanId)
+        startChild(span, parent.traceIdHigh, parent.traceIdLow, parent.spanId, parent.flags, true)
         traceState(span, tracestate)
-        startRecording(span, context.sampler.samplesChild(parent.sampled, span.traceLow))
+    }
+
+    override fun startDecided(
+        span: SpanRecord,
+        context: SpanRecord,
+        parent: SpanRecord?,
+        isRecorded: Boolean,
+        startEpochNanos: Long,
+    ) {
+        val hasParent = parent != null && parent.id != 0L
+        val traceFlags = context.flags and SpanRecord.TRACE_FLAGS
+        val flags = if (hasParent) childFlags(traceFlags, parent.sampled, parent.isRemote) else traceFlags
+        started(span, context.traceHigh, context.traceLow, context.id, if (hasParent) parent.id else 0, flags)
+        traceState(span, context.traceStateHeader)
+        if (isRecorded && !this.context.isClosed) recording(span, timeOf(startEpochNanos))
     }
 
     private fun startRoot(
@@ -55,16 +68,45 @@ internal class SdkSpanEngine(
         startEpochNanos: Long = NOW,
     ) {
         val ids = threadState().ids
-        started(span, ids.nextHigh(), ids.next(), ids.next(), 0)
-        startRecording(span, context.sampler.samplesRoot(span.traceLow), startEpochNanos)
+        val high = ids.nextHigh()
+        val low = ids.next()
+        val sampled = context.sampler.samplesRoot(low)
+        started(span, high, low, ids.next(), 0, SpanRecord.RANDOM_TRACE_ID or if (sampled) SpanRecord.SAMPLED else 0)
+        startRecording(span, startEpochNanos)
+    }
+
+    private fun startChild(
+        span: SpanRecord,
+        traceHigh: Long,
+        traceLow: Long,
+        parentId: Long,
+        parentFlags: Int,
+        parentIsRemote: Boolean,
+        startEpochNanos: Long = NOW,
+    ) {
+        val parentIsSampled = parentFlags and SpanRecord.SAMPLED != 0
+        val sampled = if (context.sampler.samplesChild(parentIsSampled, traceLow)) SpanRecord.SAMPLED else 0
+        val traceFlags = parentFlags and SpanRecord.RANDOM_TRACE_ID or sampled
+        val flags = childFlags(traceFlags, parentIsSampled, parentIsRemote)
+        started(span, traceHigh, traceLow, threadState().ids.next(), parentId, flags)
+        startRecording(span, startEpochNanos)
+    }
+
+    private fun childFlags(
+        traceFlags: Int,
+        parentIsSampled: Boolean,
+        parentIsRemote: Boolean,
+    ): Int {
+        val remote = if (parentIsRemote) SpanRecord.PARENT_IS_REMOTE else 0
+        val sampled = if (parentIsSampled) SpanRecord.PARENT_IS_SAMPLED else 0
+        return traceFlags or SpanRecord.HAS_PARENT or remote or sampled
     }
 
     private fun startRecording(
         span: SpanRecord,
-        sampled: Boolean,
-        startEpochNanos: Long = NOW,
+        startEpochNanos: Long,
     ) {
-        if (sampled && !context.isClosed) recording(span, timeOf(startEpochNanos))
+        if (span.sampled && !context.isClosed) recording(span, timeOf(startEpochNanos))
     }
 
     private fun timeOf(epochNanos: Long): Long = if (epochNanos == NOW) context.clock.epochNanos() else epochNanos
@@ -76,15 +118,17 @@ internal class SdkSpanEngine(
     ) {
         if (failure != null && span.recorded) describe(span, failure)
         val state = threadState()
+        // A clock that was set back must not make the span end before it started.
+        val end = if (endEpochNanos == NOW) maxOf(timeOf(NOW), span.startNanos) else endEpochNanos
         val recorded =
             span.locked {
                 if (span.ended) return
-                val recorded = !span.recorded || context.isClosed || queue.append(state.slot) { encode(span, endEpochNanos, it) }
+                val isLost = span.recorded && span.sampled && !context.isClosed && !queue.append(state.slot) { encode(span, end, it) }
                 val data = span.data
                 ended(span)
                 // Under the lock, and only once the span has let go of it: no late call can reach the array.
                 if (data != null) state.recycleSpanBuffer(data)
-                recorded
+                !isLost
             }
         queue.reportPressure()
         if (!recorded) context.losses.span()
@@ -105,17 +149,18 @@ internal class SdkSpanEngine(
 
     private fun encode(
         span: SpanRecord,
-        endEpochNanos: Long,
+        end: Long,
         writer: ProtobufWriter,
     ) {
         SpanFields.identity(writer, span.traceHigh, span.traceLow, span.id, span.parentId)
         span.traceStateHeader?.let { writer.string(SpanFields.TRACE_STATE, it) }
-        // A clock that was set back must not make the span end before it started.
-        val end = maxOf(timeOf(endEpochNanos), span.startNanos)
         SpanFields.description(writer, span.spanName, span.kindNumber, span.startNanos, end)
         span.data?.let { writer.raw(it, span.dataSize) }
         if (span.statusNumber != 0) SpanFields.status(writer, span.statusNumber, span.statusMessage?.ifEmpty { null })
-        writer.fixed32(SpanFields.FLAGS, SAMPLED)
+        writer.count(SpanFields.DROPPED_ATTRIBUTES, span.droppedAttributes)
+        writer.count(SpanFields.DROPPED_EVENTS, span.droppedEvents)
+        writer.count(SpanFields.DROPPED_LINKS, span.droppedLinks)
+        writer.fixed32(SpanFields.FLAGS, span.flags and SpanRecord.OTLP_FLAGS)
         span.spanType?.let { writer.string(SpanFields.TYPE, it) }
     }
 
@@ -175,6 +220,7 @@ internal class SdkSpanEngine(
         val position = SpanData.position(data, size, entry, context.attributesPerSpan)
         if (position < 0) {
             store(span, data, size)
+            span.droppedAttributes++
             return false
         }
         if (position < size) size = SpanData.remove(data, size, position)
@@ -196,7 +242,7 @@ internal class SdkSpanEngine(
         span: SpanRecord,
         error: Throwable,
     ) {
-        val attributes = context.acquire(context.attributesPerSpan)
+        val attributes = context.acquire(context.attributesPerEvent)
         try {
             event(span, "exception", attributes.describe(error, context.stackTraceLength))
         } finally {
@@ -204,7 +250,9 @@ internal class SdkSpanEngine(
         }
     }
 
-    override fun begin(): AttributeSink = context.acquire(context.attributesPerSpan)
+    override fun beginEvent(): AttributeSink = context.acquire(context.attributesPerEvent)
+
+    override fun beginLink(): AttributeSink = context.acquire(context.attributesPerLink)
 
     override fun end(scope: AttributeScope) = context.release(scope)
 
@@ -213,7 +261,7 @@ internal class SdkSpanEngine(
         name: String,
         attributes: AttributeScope?,
         epochNanos: Long,
-    ) = addOneOf(span, context.eventsPerSpan) {
+    ) = addOneOf(span, context.eventsPerSpan, { span.droppedEvents++ }) {
         SpanFields.event(it, timeOf(epochNanos), name, attributes as AttributeBuffer?)
     }
 
@@ -221,12 +269,15 @@ internal class SdkSpanEngine(
         span: SpanRecord,
         target: SpanRecord,
         attributes: AttributeScope?,
-    ) = addOneOf(span, context.linksPerSpan) { SpanFields.link(it, target, attributes as AttributeBuffer?) }
+    ) = addOneOf(span, context.linksPerSpan, { span.droppedLinks++ }) {
+        SpanFields.link(it, target, attributes as AttributeBuffer?)
+    }
 
-    /** Adds the field that [encode] writes, unless the span has [limit] of them. */
+    /** Adds the field that [encode] writes, or calls [onFull] when the span has [limit] of them. */
     private inline fun addOneOf(
         span: SpanRecord,
         limit: Int,
+        onFull: () -> Unit,
         encode: (ProtobufWriter) -> Unit,
     ) {
         val state = threadState()
@@ -237,7 +288,12 @@ internal class SdkSpanEngine(
             if (span.ended) return
             val size = span.dataSize
             val data = SpanData.withRoom(state, span.data, size, entry.size)
-            if (SpanData.count(data, size, entry) < limit) append(span, data, size, entry) else store(span, data, size)
+            if (SpanData.count(data, size, entry) < limit) {
+                append(span, data, size, entry)
+            } else {
+                store(span, data, size)
+                onFull()
+            }
         }
     }
 
@@ -258,6 +314,5 @@ internal class SdkSpanEngine(
 
     private companion object {
         const val LOCKS = 64
-        const val SAMPLED = 1
     }
 }

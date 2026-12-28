@@ -178,7 +178,9 @@ class ExportedTest {
         val link = exported.linksList.single()
         assertContentEquals(linked.spanContext.spanIdBytes, link.spanId.toByteArray())
         assertContentEquals(linked.spanContext.traceIdBytes, link.traceId.toByteArray())
-        assertEquals(mapOf<String, Any?>("weight" to 3L) to 1, link.attributesList.toMap() to link.flags)
+        assertEquals(mapOf<String, Any?>("weight" to 3L), link.attributesList.toMap())
+        // sampled, random, and known not to be remote
+        assertEquals(0b1_0000_0011, link.flags)
         assertEquals(2 to "broken", exported.status.codeValue to exported.status.message)
         assertEquals(emptyList(), errors)
     }
@@ -190,7 +192,7 @@ class ExportedTest {
         tracer.startSpan("c", spanType = "2http").end()
         tracer.startSpan("d", spanType = "a b").end()
         assertEquals(mapOf("a" to "http.client_2", "b" to "", "c" to "", "d" to ""), spans().mapValues { it.value.type })
-        assertEquals(listOf("Not a span type: 2http", "Not a span type: a b"), errors)
+        assertTrue(errors.single().startsWith("Span type '2http' from tracer 'library' is invalid"), "$errors")
     }
 
     @Test
@@ -258,7 +260,7 @@ class ExportedTest {
         assertFalse(span.isRecording())
         assertSame(parent.spanContext, span.spanContext)
         assertFalse(tracer.startSpan("").spanContext.isValid)
-        assertEquals(List(2) { "Span name must not be empty" }, errors)
+        assertEquals(List(2) { "Span name must be non-empty" }, errors)
     }
 
     @Test

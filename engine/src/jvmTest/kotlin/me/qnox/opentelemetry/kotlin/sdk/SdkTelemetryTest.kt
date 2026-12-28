@@ -220,7 +220,7 @@ class SdkTelemetryTest {
             records[2].attributesList.toMap() - "exception.stacktrace",
         )
         assertEquals(span.spanId, ByteBuffer.wrap(records[2].spanId.toByteArray()).long)
-        assertEquals(1, records[2].flags)
+        assertEquals(3, records[2].flags)
         assertTrue(records[0].spanId.isEmpty)
         assertEquals(emptyList(), logs())
     }

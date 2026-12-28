@@ -1,11 +1,16 @@
+// Modified for the me.qnox.opentelemetry.kotlin fork, see FORK_CHANGES.md.
 package io.opentelemetry.kotlin.tracing.export
 
 import io.opentelemetry.kotlin.error.SdkErrorHandler
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.export.OtlpClient
 import io.opentelemetry.kotlin.export.TelemetryExporter
+import io.opentelemetry.kotlin.export.toExportResult
 import io.opentelemetry.kotlin.ioDispatcher
 import io.opentelemetry.kotlin.tracing.data.SpanData
+import me.qnox.opentelemetry.kotlin.sdk.Batch
+import me.qnox.opentelemetry.kotlin.sdk.ExportResult
+import me.qnox.opentelemetry.kotlin.sdk.Exporter
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.TimeSource
 
@@ -18,7 +23,7 @@ internal class OtlpHttpSpanExporter(
     sdkErrorHandler: SdkErrorHandler,
     coroutineContext: CoroutineContext = ioDispatcher,
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic
-) : SpanExporter {
+) : SpanExporter, Exporter {
 
     private val exporter = TelemetryExporter(
         initialDelayMs,
@@ -35,6 +40,10 @@ internal class OtlpHttpSpanExporter(
     override suspend fun export(telemetry: List<SpanData>): OperationResultCode {
         return exporter.export(telemetry)
     }
+
+    /** Sends a request that the SDK's engine encoded. The engine repeats it when that can help, so this tries only once. */
+    override suspend fun export(batch: Batch): ExportResult =
+        otlpClient.exportEncodedTraces(batch.bytes.copyOf(batch.length)).toExportResult(batch)
 
     override suspend fun forceFlush(): OperationResultCode = exporter.forceFlush()
 

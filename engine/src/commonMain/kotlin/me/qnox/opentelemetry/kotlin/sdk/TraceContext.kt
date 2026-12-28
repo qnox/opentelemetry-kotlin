@@ -12,7 +12,7 @@ internal class TraceContext private constructor(
     val traceIdHigh: Long,
     val traceIdLow: Long,
     val spanId: Long,
-    val sampled: Boolean,
+    val flags: Int,
 ) {
     companion object {
         const val LENGTH = 55
@@ -33,7 +33,7 @@ internal class TraceContext private constructor(
             hex(span.traceHigh, DIGITS, target, offset + TRACE_ID)
             hex(span.traceLow, DIGITS, target, offset + TRACE_ID + DIGITS)
             hex(span.id, DIGITS, target, offset + SPAN_ID)
-            hex(if (span.recorded) 1 else 0, 2, target, offset + FLAGS)
+            hex((span.flags and SpanRecord.TRACE_FLAGS).toLong(), 2, target, offset + FLAGS)
         }
 
         private fun hex(
@@ -54,7 +54,7 @@ internal class TraceContext private constructor(
             val low = number(header, TRACE_ID + DIGITS, DIGITS)
             val spanId = number(header, SPAN_ID, DIGITS)
             if ((high or low) == 0L || spanId == 0L) return null
-            return TraceContext(high, low, spanId, number(header, FLAGS, 2) and 1 == 1L)
+            return TraceContext(high, low, spanId, number(header, FLAGS, 2).toInt())
         }
 
         /** A version after 00 may add fields at the end. Version ff is invalid. */

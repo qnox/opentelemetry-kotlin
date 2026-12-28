@@ -10,9 +10,9 @@ import io.opentelemetry.kotlin.attributes.fill
 import io.opentelemetry.kotlin.export.ExportLoop
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.export.TelemetryCloseable
+import io.opentelemetry.kotlin.export.guarded
 import io.opentelemetry.kotlin.init.config.MetricsConfig
 import io.opentelemetry.kotlin.metrics.export.engineExporter
-import me.qnox.opentelemetry.kotlin.sdk.Clock
 import me.qnox.opentelemetry.kotlin.sdk.TelemetrySdk
 import me.qnox.opentelemetry.kotlin.sdk.engines
 import me.qnox.opentelemetry.kotlin.spi.MetricEngine
@@ -24,7 +24,7 @@ internal class MetricPipeline(config: MetricsConfig) : TelemetryCloseable {
     private val exporters = config.exports.map { it.engineExporter(config) }
     val sdk = TelemetrySdk {
         resource(config.resource.schemaUrl) { fill(config.resource.attributes) }
-        clock = Clock { config.clock.now() }
+        clock = config.clock.guarded(config.sdkErrorHandler)
         limits.attributesPerMeasurement = ATTRIBUTES_PER_MEASUREMENT
         // This SDK gets no spans or logs, so it need not wake up for them.
         batchDelay = NEVER

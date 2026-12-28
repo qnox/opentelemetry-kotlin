@@ -46,7 +46,7 @@ private class OfficialOpenTelemetry(
         version: String?,
         schemaUrl: String?,
         attributes: (AttributesMutator.() -> Unit)?,
-    ): Tracer = OfficialTracer(engines.spans(scope(name, version, schemaUrl, attributes)))
+    ): Tracer = OfficialTracer(engines.spans(scope(name, version, schemaUrl, attributes)), name)
 
     override fun getLogger(
         name: String,

@@ -16,6 +16,7 @@ import io.opentelemetry.kotlin.logging.export.OtlpHttpLogRecordExporter
 import io.opentelemetry.kotlin.metrics.export.OtlpDefaultHistogramAggregation
 import io.opentelemetry.kotlin.metrics.export.OtlpHttpMetricExporter
 import io.opentelemetry.kotlin.metrics.export.OtlpMetricTemporalityPreference
+import io.opentelemetry.kotlin.tracing.export.OtlpHttpSpanExporter
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.qnox.opentelemetry.kotlin.sdk.ExportResult
@@ -75,6 +76,23 @@ internal class EncodedExportTest {
         ).withShutdown { exporter ->
             assertSentAsEncoded(exporter, "http://localhost:1234/v1/logs", Signal.Logs) {
                 logger("library").info("hello")
+            }
+        }
+    }
+
+    @Test
+    fun `a traces request is sent as the engine encoded it`() = runTest(dispatcher) {
+        OtlpHttpSpanExporter(
+            otlpClient = client(),
+            maxConcurrentRequests = 1,
+            initialDelayMs = 3,
+            maxAttemptIntervalMs = 5,
+            maxAttempts = 3,
+            sdkErrorHandler = NoopSdkErrorHandler,
+            coroutineContext = dispatcher,
+        ).withShutdown { exporter ->
+            assertSentAsEncoded(exporter, "http://localhost:1234/v1/traces", Signal.Traces) {
+                tracer("library").startSpan("span", null).end()
             }
         }
     }

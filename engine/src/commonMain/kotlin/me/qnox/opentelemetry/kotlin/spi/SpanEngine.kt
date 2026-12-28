@@ -20,6 +20,18 @@ public abstract class SpanEngine {
         startEpochNanos: Long = NOW,
     )
 
+    /**
+     * Starts a span with the identity and the trace flags of [context], for an API that decides them itself. The span
+     * takes data if [isRecorded], and is exported if it is sampled too.
+     */
+    public abstract fun startDecided(
+        span: SpanRecord,
+        context: SpanRecord,
+        parent: SpanRecord?,
+        isRecorded: Boolean,
+        startEpochNanos: Long = NOW,
+    )
+
     public abstract fun startRemote(
         span: SpanRecord,
         traceparent: String?,
@@ -69,8 +81,11 @@ public abstract class SpanEngine {
         error: Throwable,
     )
 
-    /** An empty scope for the attributes of an event or a link, which the caller gives back with [end]. Scopes nest. */
-    public abstract fun begin(): AttributeSink
+    /** An empty scope for the attributes of an event, which the caller gives back with [end]. Scopes nest. */
+    public abstract fun beginEvent(): AttributeSink
+
+    /** Like [beginEvent] for a link. */
+    public abstract fun beginLink(): AttributeSink
 
     public abstract fun end(scope: AttributeScope)
 
@@ -102,11 +117,13 @@ public abstract class SpanEngine {
         traceIdLow: Long,
         spanId: Long,
         parentSpanId: Long,
+        flags: Int = SpanRecord.SAMPLED,
     ) {
         span.traceHigh = traceIdHigh
         span.traceLow = traceIdLow
         span.id = spanId
         span.parentId = parentSpanId
+        span.flags = flags
     }
 
     protected fun recording(
