@@ -2,6 +2,7 @@
 package io.opentelemetry.kotlin.tracing.export
 
 import io.opentelemetry.kotlin.error.SdkErrorHandler
+import io.opentelemetry.kotlin.export.ConcurrencyWarning
 import io.opentelemetry.kotlin.export.OperationResultCode
 import io.opentelemetry.kotlin.export.OtlpClient
 import io.opentelemetry.kotlin.export.TelemetryExporter
@@ -22,7 +23,8 @@ internal class OtlpHttpSpanExporter(
     maxAttempts: Int,
     sdkErrorHandler: SdkErrorHandler,
     coroutineContext: CoroutineContext = ioDispatcher,
-    timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic
+    timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+    isConcurrencyConfigured: Boolean = false,
 ) : SpanExporter, Exporter {
 
     private val exporter = TelemetryExporter(
@@ -37,13 +39,18 @@ internal class OtlpHttpSpanExporter(
         otlpClient.exportTraces(it)
     }
 
+    private val concurrencyWarning =
+        ConcurrencyWarning(maxConcurrentRequests, isConcurrencyConfigured, sdkErrorHandler)
+
     override suspend fun export(telemetry: List<SpanData>): OperationResultCode {
         return exporter.export(telemetry)
     }
 
     /** Sends a request that the SDK's engine encoded. The engine repeats it when that can help, so this tries only once. */
-    override suspend fun export(batch: Batch): ExportResult =
-        otlpClient.exportEncodedTraces(batch.bytes.copyOf(batch.length)).toExportResult(batch)
+    override suspend fun export(batch: Batch): ExportResult {
+        concurrencyWarning.reportOnce()
+        return otlpClient.exportEncodedTraces(batch.bytes.copyOf(batch.length)).toExportResult(batch)
+    }
 
     override suspend fun forceFlush(): OperationResultCode = exporter.forceFlush()
 

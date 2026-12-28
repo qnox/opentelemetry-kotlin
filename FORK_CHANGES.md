@@ -88,7 +88,7 @@ does the same itself.
 What differs from upstream when the engine encodes:
 
 - The engine counts bytes. A span or record counts as 2 KiB of the configured queue and 1 KiB of a batch.
-- It sends one request at a time, whatever `maxConcurrentRequests` says.
+- It sends one request at a time. A program that sets `maxConcurrentRequests` gets a warning through the error handler.
 - A span cannot be cast to `ReadableSpan`, because its data is already encoded.
 - The metrics `otel.sdk.span.dropped`, `otel.sdk.log.dropped` and `otel.sdk.export.failed` count what is lost.
 
