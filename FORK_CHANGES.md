@@ -30,6 +30,7 @@ Changed source files carry a notice in their first line.
 | `gradle-integration-test` fixtures | the fork's group |
 | `*/api/*.klib.api` | the new targets in the target lists, no other change |
 | `.github/workflows` | upstream's release, publishing, labelling and update workflows removed; `fork-ci.yml` added |
+| `.gitattributes` | added: Windows checkouts keep LF, because tests compare output with fixture files |
 
 Moved without a change to their content:
 
