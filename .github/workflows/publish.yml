@@ -53,6 +53,14 @@ jobs:
           cache-read-only: true
       - name: Build everything into a directory
         run: eval ./gradlew publishAllPublicationsToHostedRepository "-Phosted.repository=file://$STAGING" "$GRADLE_FLAGS"
+      - name: Only binaries, each module with the license
+        # nothing can be taken back once it is uploaded
+        run: |
+          sources=$(find "$STAGING" -name '*-sources.jar')
+          [ -z "$sources" ] || { echo "$sources"; exit 1; }
+          find "$STAGING" -name '*-javadoc.jar' | while read -r jar; do
+            unzip -l "$jar" META-INF/LICENSE > /dev/null || { echo "no license: $jar"; exit 1; }
+          done
       - name: A program can use what is in the directory
         run: |
           version=$(sed -n 's/^version=//p' gradle.properties)

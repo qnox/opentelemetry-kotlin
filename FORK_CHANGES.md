@@ -17,7 +17,8 @@ A program that uses the fork together with integrations built for the official l
 rule. `fork/substitution-test/build.gradle.kts` contains it.
 
 `.github/workflows/publish.yml` publishes to `https://maven.infragnite.dev/hosted/maven`, which needs a token to read, when
-`version` in `gradle.properties` changes. `fork/published-test` is a program that uses the result.
+`version` in `gradle.properties` changes. Only binaries are published, no source jars; each jar, the javadoc jar of every
+module included, contains the license. `fork/published-test` is a program that uses the result.
 
 ## Upstream files that were changed
 
@@ -30,7 +31,7 @@ Changed source files carry a notice in their first line.
 | `build-logic/.../AppleTestConfig.kt`, `NativeTestConfig.kt` | run macOS and Windows tests on those hosts |
 | `build-logic/.../ModuleBehavior.kt`, `DetektConfig.kt`, `KotlinAndroidTargetConfig.kt`, `KotlinConfig.kt` | the fork's own modules: Kotlin 2.4 and their own style rules |
 | `settings.gradle.kts` | the fork's own modules |
-| `build-logic/.../PublishConfig.kt`, `BuildPlugin.kt` | the fork's group, the official capabilities, and the repository of the property `hosted.repository` |
+| `build-logic/.../PublishConfig.kt`, `BuildPlugin.kt` | the fork's group and links, no source jars, the license in each jar, the official capabilities, and the repository of the property `hosted.repository` |
 | `gradle.properties`, `gradle/libs.versions.toml` | version; Ktor's WinHttp engine; OTLP message classes for tests; kotlin-logging and Logback |
 | `exporters-otlp/build.gradle.kts` | WinHttp on Windows; the engine |
 | `exporters-otlp`: `OtlpClient`, `OtlpHttp...Exporter` | also send requests that the engine encoded |
