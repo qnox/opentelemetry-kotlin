@@ -1,0 +1,79 @@
+# Copyright 2026 Anton Efimchuk
+# SPDX-License-Identifier: Apache-2.0
+name: publish
+
+# Publishes the version of gradle.properties. A published file is never replaced, so each change of the version is
+# published once, and a publish that failed halfway needs a new version.
+on:
+  push:
+    branches: [ claude/project-thread-9dnnmq ]
+    paths: [ gradle.properties, .github/workflows/publish.yml ]
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # the repository trusts this branch, there is no stored password
+
+env:
+  REPOSITORY: https://maven.infragnite.dev/hosted/maven
+  STAGING: ${{ github.workspace }}/build/staging
+  # the machines have less memory than gradle.properties asks for
+  GRADLE_FLAGS: >-
+    --warn
+    -Psigning.skip=true
+    -Dorg.gradle.jvmargs="-Xmx4g -XX:+UseParallelGC -XX:MaxMetaspaceSize=2g -Dfile.encoding=UTF-8"
+    -Pkotlin.compiler.execution.strategy=in-process
+    -Pkotlin.native.disableCompilerDaemon=true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      # the build takes long, so first see whether this branch may publish at all
+      - name: May this branch publish?
+        uses: infragnite/package-cache-action@8384237a2cb9096c1eed2013edec8f228a9be223
+        with:
+          gradle: 'false'
+          publish: 'true'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+      - name: Build everything into a directory
+        run: eval ./gradlew publishAllPublicationsToHostedRepository "-Phosted.repository=file://$STAGING" "$GRADLE_FLAGS"
+      - name: A program can use what is in the directory
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          ./gradlew -p fork/published-test publishedTest --warn "-PforkVersion=$version" "-PforkRepository=file://$STAGING"
+      # a token is valid for an hour
+      - id: cache
+        uses: infragnite/package-cache-action@8384237a2cb9096c1eed2013edec8f228a9be223
+        with:
+          gradle: 'false'
+          publish: 'true'
+      - name: Upload
+        # the configuration cache would keep the token, and the server does not need the larger checksums
+        run: >-
+          eval ./gradlew publishAllPublicationsToHostedRepository "-Phosted.repository=$REPOSITORY"
+          --no-configuration-cache -Dorg.gradle.internal.publish.checksums.insecure=true "$GRADLE_FLAGS"
+        env:
+          PACKAGE_PUBLISH_TOKEN: ${{ steps.cache.outputs.publish-token }}
+      - name: A program can use what is on the server
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          ./gradlew -p fork/published-test clean publishedTest --warn --no-build-cache --no-configuration-cache \
+            --refresh-dependencies "-PforkVersion=$version" "-PforkRepository=$REPOSITORY"
+        env:
+          PACKAGE_PUBLISH_TOKEN: ${{ steps.cache.outputs.publish-token }}
